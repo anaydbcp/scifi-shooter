@@ -95,6 +95,13 @@ S['respawn'] = mix(L('scififx/teleport_01', .8, rate=.5, to=.9), L('scifi/forceF
 S['medal'] = mix(L('interface/confirmation_001', .8), L('interface/glass_001', .35, t=.03, rate=.825), size=.4); S['warn'] = mix(L('scififx/beep_03', .8, rate=.8), L('interface/select_005', .5), size=.22)
 # The far side of the station: real doors, pumps and plates heard through walls.
 for i, l in enumerate([[L('metalwood/metal_slam_01', 1, rate=.6), L('sfx100/metal_08', .6, rate=.6, t=.5)], [L('sfx100v2/sfx100v2_air_01', 1, rate=.6, len=1.2, fade=.8)], [L('scififx/rocket_01', 1, rate=.8)], [L('sfx100/metal_12', 1, rate=.7), L('scifi/impactMetal_001', .6, t=.9)]], 1): S[f'far{i}'] = band(mix(*l, hall=1.6, tail=1.6, size=2.8), 60, 750)
+# Knives. Last in the list, so the hall tails of everything above stay as they were.
+for i, (a, r) in enumerate([('knifeSlice', 1.1), ('knifeSlice2', 1.1), ('knifeSlice', 1.3)], 1): S[f'slash{i}'] = mix(L('sfx100v2/sfx100v2_air_03', 1, rate=1.5, to=2.3, lo=500, len=.2), L(f'rpg/{a}', .5, t=.02, rate=r, lo=700), size=.28)
+S['parry'] = mix(L('rpg/drawKnife2', 1, rate=1.35, lo=400), size=.26)
+for i, a in enumerate(['002', '004'], 1): S[f'clash{i}'] = mix(L(f'scifi/impactMetal_{a}', .7, rate=1.5), L('metalwood/metal_hit_05', .9, rate=1.5, lo=500), L('rpg/drawKnife3', .5, t=.02, rate=1.5, lo=900), hall=.3, tail=.35, size=.55)
+S['throw'] = mix(L('sfx100v2/sfx100v2_air_03', 1, rate=.9, to=1.6, lo=350, len=.3), L('rpg/knifeSlice2', .45, t=.03, rate=.9, lo=600), size=.36)
+S['stick'] = mix(L('sfx100v2/sfx100v2_wood_hit_02', .9, rate=1.3), L('metalwood/metal_hit_02', .5, rate=1.6, lo=500), size=.3)
+for i, a in enumerate(['hit_03', 'hit_04'], 1): S[f'cut{i}'] = mix(L(f'sfx100/{a}', 1, rate=1.2), L('rpg/knifeSlice', .6, lo=500), size=.26)
 os.makedirs(OUT, exist_ok=True)
 for f in glob.glob(f'{OUT}/*.m4a'): os.remove(f)
 for k, x in S.items(): save(k, level(x))

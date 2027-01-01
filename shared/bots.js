@@ -1,20 +1,20 @@
 // What a computer-played fighter decides to press.
-import { WEAPONS, W, B, BODY, MOVE } from './config.js';
+import { WEAPONS, W, B, BODY, MOVE, KNIFE } from './config.js';
 import { gun, eye, canDash } from './fighter.js';
 import { GO, LUNGE } from './world.js';
 
 export const SKILL = {
-  easy: { react: .8, wobble: .1, turn: 3.8, hurt: .32, dodge: .3 },
-  normal: { react: .5, wobble: .062, turn: 5.5, hurt: .42, dodge: .8 },
-  hard: { react: .26, wobble: .032, turn: 9, hurt: .7, dodge: 1.8 },
+  easy: { react: .8, wobble: .1, turn: 3.8, hurt: .32, dodge: .3, parry: .12 },
+  normal: { react: .5, wobble: .062, turn: 5.5, hurt: .42, dodge: .8, parry: .3 },
+  hard: { react: .26, wobble: .032, turn: 9, hurt: .7, dodge: 1.8, parry: .6 },
 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // The distance each gun likes to fight at, and where one takes over from the next
-const LIKES = { sniper: 26, smg: 9, pistol: 16 }, NEAR = 12, FAR = 23;
+const LIKES = { sniper: 26, smg: 9, pistol: 16, knife: 1.8 }, NEAR = 12, FAR = 23;
 
 export class Brain {
   constructor(skill = 'normal', rnd = Math.random) { this.rnd = rnd; this.s = SKILL[skill] || SKILL.normal; this.reset(); }
-  reset() { this.foe = null; this.seen = 0; this.look = 0; this.visible = false; this.last = null; this.path = null; this.plan = 0; this.side = 1; this.swap = 0; this.wx = this.wy = 0; this.px = this.pz = 0; this.check = 0; this.rest = this.burst = 0; this.goal = null; this.leap = null; this.stood = null; }
+  reset() { this.foe = null; this.seen = 0; this.look = 0; this.visible = false; this.last = null; this.path = null; this.plan = 0; this.side = 1; this.swap = 0; this.wx = this.wy = 0; this.px = this.pz = 0; this.check = 0; this.rest = this.burst = 0; this.goal = null; this.leap = null; this.stood = null; this.wind = 0; this.saw = null; }
 
   /** dt seconds have passed; returns the command template to run until next time. */
   think(e, game, dt) {
@@ -29,7 +29,7 @@ export class Brain {
     const foe = this.foe?.alive ? this.foe : null, g = gun(p); if (!foe) this.visible = false; if (this.visible) this.seen += dt;
     const dist = foe ? Math.hypot(foe.p.x - p.x, foe.p.z - p.z) : 99;
     // ---- which gun
-    if (this.swap <= 0) { this.swap = 1; const near = NEAR + (g.id === 'smg' ? 3 : 0), far = FAR + (g.id === 'sniper' ? -3 : 0); let s = dist < near ? W.smg : dist < far ? W.pistol : W.sniper; if (this.visible && p.mags[s] === 0) s = [W.pistol, W.smg, W.sniper].find((k) => p.mags[k] > 0) ?? s; if (s !== p.slot) cmd.w = s; }
+    if (this.swap <= 0 && !g.melee) { this.swap = 1; const near = NEAR + (g.id === 'smg' ? 3 : 0), far = FAR + (g.id === 'sniper' ? -3 : 0); let s = dist < near ? W.smg : dist < far ? W.pistol : W.sniper; if (this.visible && p.mags[s] === 0) s = [W.pistol, W.smg, W.sniper].find((k) => p.mags[k] > 0) ?? s; if (s !== p.slot) cmd.w = s; }
     if (!this.visible && p.mags[p.slot] < g.mag * .5 && !p.load) cmd.b |= B.reload;
     // ---- where to go. Nobody changes their mind in mid-air
     const like = LIKES[g.id];
@@ -44,6 +44,11 @@ export class Brain {
     let mx = 0, mz = 0;
     if (this.leap) [mx, mz] = this.fly(p, w, cmd);
     else if (!p.ground && w.floor(p.x, p.z, p.y + BODY.step) < p.y - 7) [mx, mz] = this.rescue(p, w, cmd);
+    else if (g.melee && foe && this.visible && dist < 7 && Math.abs(foe.p.y - p.y) < .6 && this.safe(p, w, foe.p.x - p.x, foe.p.z - p.z, dist)) {
+      // straight at them, then round them; back off while the knife is away
+      const ux = (foe.p.x - p.x) / (dist || 1), uz = (foe.p.z - p.z) / (dist || 1), on = p.mags[0] && !p.stun ? (dist > 1.9 ? 1 : dist < 1.2 ? -.4 : .1) : -.8, s = this.side * (dist > 3 ? .25 : .8); this.path = null; mx = ux * on - uz * s; mz = uz * on + ux * s; const l = Math.hypot(mx, mz) || 1; mx /= l; mz /= l;
+      if (!this.safe(p, w, mx, mz, 1.7)) { this.side = -this.side; mx = mz = 0; } else if (canDash(p) && on === 1 && dist > 4 && R() < dt * this.s.dodge * 2 && this.safe(p, w, mx, mz, 6.4)) cmd.b |= B.dash;
+    }
     else {
       while (this.path?.length && this.path[0][3] === GO.walk && Math.hypot(this.path[0][0] - p.x, this.path[0][1] - p.z) < (this.path[1]?.[3] ? .2 : .5)) this.path.shift();
       const to = this.path?.[0];
@@ -58,18 +63,28 @@ export class Brain {
       if ((mx || mz) && p.ground && w.floor(p.x + mx * .5, p.z + mz * .5, p.y + BODY.step, .2) < p.y - BODY.step) { cmd.b &= ~B.dash; const k = w.spot(p.x, p.z, p.y), o = w.node[k]; [mx, mz] = o ? aim(p, o.x, o.z, true) : [0, 0]; if (to) this.plan = Math.min(this.plan, .15); }
     }
     // ---- where to look
-    let yaw = p.yaw, pitch = 0; if (foe && this.visible) { yaw = Math.atan2(foe.p.x - p.x, foe.p.z - p.z) + this.wx; pitch = Math.atan2(foe.p.y + BODY.top * .8 - eye(p)[1], Math.max(.6, dist)) + this.wy * .6; } else if (mx || mz) yaw = Math.atan2(mx, mz);
+    let yaw = p.yaw, pitch = 0; if (foe && this.visible) { yaw = Math.atan2(foe.p.x - p.x, foe.p.z - p.z) + this.wx; pitch = Math.atan2(foe.p.y + BODY.top * .8 - eye(p)[1], Math.max(.6, dist)) + this.wy * .6; if (g.melee && dist > 4) { const t = dist / KNIFE.speed; yaw = Math.atan2(foe.p.x + foe.p.vx * t - p.x, foe.p.z + foe.p.vz * t - p.z) + this.wx * .6; pitch += .5 * KNIFE.gravity * t * t / dist; } } else if (mx || mz) yaw = Math.atan2(mx, mz);
     const turn = this.s.turn * dt, dy = wrap(yaw - p.yaw), dp = pitch - p.pitch; cmd.yaw = p.yaw + Math.max(-turn, Math.min(turn, dy * .5)); cmd.pitch = p.pitch + Math.max(-turn, Math.min(turn, dp * .5));
     const s = Math.sin(cmd.yaw), c = Math.cos(cmd.yaw); cmd.z = mx * s + mz * c; cmd.x = -mx * c + mz * s;
     // ---- pull the trigger. The SMG goes in bursts
     const off = Math.abs(wrap(yaw - cmd.yaw)) * Math.max(3, dist);
-    if (foe && this.visible && this.seen > this.s.react && off < .9 && dist < 60) {
+    if (g.melee) this.duel(p, e, game, cmd, foe, dist, off, dt);
+    else if (foe && this.visible && this.seen > this.s.react && off < .9 && dist < 60) {
       if (g.auto) { if (this.rest <= 0) { this.burst = .3 + R() * .5; this.rest = this.burst + .2 + R() * .35; } if (this.burst > 0) cmd.b |= B.fire; } else if (this.rest <= 0) { cmd.b |= B.fire; this.rest = g.rate + R() * .3; }
       if (g.scope && !this.leap) cmd.b |= B.aim;
     }
     // ---- not getting anywhere? Think again. And now and then a hop in a fight, where there is floor to land on
     this.check -= dt; if (this.check <= 0) { this.check = .8; const moved = Math.hypot(p.x - this.px, p.z - this.pz); this.px = p.x; this.pz = p.z; if (this.path?.length && moved < .3 && !this.leap) { this.plan = 0; this.goal = null; } else if (this.visible && !this.leap && p.ground && R() < .12 && ((!mx && !mz) || this.safe(p, w, mx, mz, 5.6))) cmd.b |= B.jump; }
     return cmd;
+  }
+  /** Knife in hand: parry what it sees coming, slash up close, throw from further off. */
+  duel(p, e, game, cmd, foe, dist, off, dt) {
+    const R = this.rnd, see = (key) => { if (this.saw === key) return false; this.saw = key; return R() < this.s.parry; };
+    for (const b of game.blades) if (b.e !== e && game.foes(b.e, e)) { const dx = p.x - b.p[0], dz = p.z - b.p[2], d = Math.hypot(dx, dz); if (d < KNIFE.speed * .2 && (dx * b.v[0] + dz * b.v[2]) / (d * KNIFE.speed || 1) > .9 && see(b.id)) { cmd.b |= B.aim; cmd.yaw = Math.atan2(-dx, -dz); this.wind = 0; return; } }
+    if (!foe || !this.visible) { this.wind = 0; return; } if (foe.p.blow > 0 && dist < KNIFE.reach + .4) { if (see(`${foe.id}:${foe.p.seq >> 4}`)) { cmd.b |= B.aim; this.wind = 0; return; } }
+    if (this.wind > 0) { this.wind -= dt; if (this.wind > 0 || off > .6) { this.wind = Math.max(this.wind, .01); cmd.b |= B.fire; } else { this.wind = 0; this.rest = .5 + R(); } return; }
+    if (this.seen < this.s.react || this.rest > 0 || !p.mags[0]) return;
+    if (dist < KNIFE.reach - .3 && Math.abs(foe.p.y - p.y) < 1.5) { cmd.b |= B.fire; this.rest = .45 + R() * .5 + this.s.react * .5; } else if (dist > 5 && dist < 24 && off < 2) { if (R() < dt * 1.3) { this.wind = KNIFE.hold + .1 + R() * .4; cmd.b |= B.fire; } }
   }
   /** Floor all the way, this far in this direction? */
   safe(p, w, mx, mz, far) { const l = Math.hypot(mx, mz) || 1; return w.clear(p.x, p.z, p.x + mx / l * far, p.z + mz / l * far, this.stood); }

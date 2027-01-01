@@ -1,10 +1,10 @@
 // Scifi Shooter's server. Each Durable Object is one room running one Game; the Worker finds you a room.
 import { DurableObject } from 'cloudflare:workers';
 import { Game } from '../shared/game.js';
-import { MODES, VERSION, TICK_MS } from '../shared/config.js';
+import { MODES, VERSION, TICK_MS, ROOM as CODE, roomOf } from '../shared/config.js';
 
 const HOME = /^https:\/\/anaydbcp\.github\.io$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-const ROOMS = 12, IDLE = 120000, CODE = /^[FT][A-Z0-9]{4}$/;
+const ROOMS = 12, IDLE = 120000;
 const pick = (v, n, or = 0) => (Number.isInteger(+v) && +v >= 0 && +v < n ? +v : or);
 const clean = (v, n) => String(v ?? '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim().slice(0, n);
 
@@ -17,7 +17,7 @@ export default {
     if (ask.get('v') !== String(VERSION)) return refuse('old'); const code = ask.get('room');
     if (code) { if (!CODE.test(code)) return refuse('code'); const res = await go(`room-${code}`); return res.status === 503 ? refuse('full') : res; }
     const mode = ask.get('mode'); if (!Object.hasOwn(MODES, mode)) return refuse('mode');
-    for (let i = 1; i <= ROOMS; i++) { const res = await go(`open-${mode}-${i}`); if (res.status !== 503) return res; } return refuse('full');
+    const knife = ask.get('knife') === '1' ? '-knife' : ''; for (let i = 1; i <= ROOMS; i++) { const res = await go(`open-${mode}${knife}-${i}`); if (res.status !== 503) return res; } return refuse('full');
   },
 };
 function refuse(why) { const [client, ws] = Object.values(new WebSocketPair()); ws.accept(); ws.send(JSON.stringify({ t: 'no', why })); ws.close(4000, why); return new Response(null, { status: 101, webSocket: client }); }
@@ -26,8 +26,8 @@ export class Room extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.people = new Map(); this.game = null; this.timer = null; }
 
   async fetch(req) {
-    const ask = new URL(req.url).searchParams, code = ask.get('room'), mode = code ? Object.values(MODES).find((m) => m.letter === code[0]).id : ask.get('mode'); if (this.people.size >= MODES[mode].full) return new Response('full', { status: 503 });
-    if (!this.game) { this.game = new Game({ mode, online: true, map: (Math.random() * 2) | 0 }); this.last = Date.now(); this.timer = setInterval(() => this.tick(), TICK_MS); }
+    const ask = new URL(req.url).searchParams, code = ask.get('room'), { mode, knife } = code ? roomOf(code) : { mode: ask.get('mode'), knife: ask.get('knife') === '1' }; if (this.people.size >= MODES[mode].full) return new Response('full', { status: 503 });
+    if (!this.game) { this.game = new Game({ mode, knife, online: true, map: (Math.random() * 2) | 0 }); this.last = Date.now(); this.timer = setInterval(() => this.tick(), TICK_MS); }
     const [client, ws] = Object.values(new WebSocketPair()); ws.accept(); const e = this.game.join({ name: clean(ask.get('name'), 14) || 'Player' });
     const q = { ws, id: e.id, budget: 80, at: Date.now(), active: Date.now(), heard: Date.now(), said: 0 }; this.people.set(ws, q); this.tell(ws, JSON.stringify({ ...this.game.hello(e.id), code: code || '' }));
     ws.addEventListener('message', (m) => this.hear(q, m.data)); ws.addEventListener('close', () => this.gone(q)); ws.addEventListener('error', () => this.gone(q)); return new Response(null, { status: 101, webSocket: client });

@@ -53,3 +53,33 @@ test('online: bots only until a second person comes, then people alone and level
   const g = new Game({ mode: 'ffa', online: true, rnd: dice(6, 6) }), a = g.join({ name: 'a' }); assert.equal(g.fighters.size, 8); run(g, 20, () => { a.heard = g.now; }); a.kills = 4; const b = g.join({ name: 'b' }); assert.equal(g.fighters.size, 2); assert.equal(a.kills, 0); assert.ok(a.alive && b.alive); b.kills = 2; g.join({ name: 'c' }); assert.equal(g.fighters.size, 3); assert.equal(b.kills, 2); run(g, 5); assert.equal(g.fighters.size, 3); g.leave(b.id); g.leave(3e3); assert.equal(g.fighters.size, 2); g.leave(a.id); assert.equal(g.fighters.size, 8);
   const t = new Game({ mode: 'tdm', online: true, rnd: dice(7, 7) }), p = [1, 2, 3, 4].map((i) => t.join({ name: 'p' + i })), side = (k) => p.filter((e) => t.fighters.has(e.id) && e.team === k).length; assert.equal(side(0), 2); assert.equal(side(1), 2); for (const e of p.filter((e) => e.team === 0)) t.leave(e.id); assert.equal(side(0), 1); assert.equal(side(1), 1); assert.equal(t.fighters.size, 2);
 });
+
+// ---- knives
+/** Two people facing each other on open floor, knives in hand. */
+const duel = (far) => {
+  const g = new Game({ mode: 'ffa', knife: true, rnd: dice(3, 3) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const a = g.join({ name: 'a' }), b = g.join({ name: 'b' }), [p, q] = lane(g.world, Math.max(far, 4)), l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  Object.assign(a.p, { x: p[0], z: p[1], y: 0 }); Object.assign(b.p, { x: p[0] + (q[0] - p[0]) / l * far, z: p[1] + (q[1] - p[1]) / l * far, y: 0 }); a.safe = b.safe = 0; const yaw = Math.atan2(q[0] - p[0], q[1] - p[1]); a.p.yaw = yaw; b.p.yaw = yaw + Math.PI; g.events = []; const log = [];
+  /** Hold these buttons for so many commands, then let the clock run to match. */
+  const go = (ba, bb, n, pitch = 0) => { for (let i = 0; i < n; i++) { for (const [e, k] of [[a, ba], [b, bb]]) g.input(e.id, [[e.p.seq + 1, 0, 0, e === a ? yaw : yaw + Math.PI, e === a ? pitch : 0, k, -1]], g.now); if (i % 3 === 2) { g.tick(TICK_MS); log.push(...g.events); g.events = []; } } };
+  return { g, a, b, go, log };
+};
+test('knife: a click slashes, two slashes kill, and nobody is cut from too far off', () => {
+  const { a, b, go } = duel(1.8); assert.deepEqual(a.p.guns, [3]); go(B.fire, 0, 3); go(0, 0, 9); assert.equal(b.hp, 50); assert.equal(a.p.mags[0], 1, 'a click must not throw'); go(0, 0, 18); go(B.fire, 0, 3); go(0, 0, 9); assert.ok(!b.alive); assert.equal(a.kills, 1);
+  const far = duel(3.6); far.go(B.fire, 0, 3); far.go(0, 0, 9); assert.equal(far.b.hp, 100);
+});
+test('knife: a parry stops the slash and leaves the attacker open', () => {
+  const { a, b, go, log } = duel(1.8); go(B.fire, B.aim, 3); go(0, 0, 9); assert.equal(b.hp, 100); assert.ok(a.p.stun > 0); assert.ok(log.some((v) => v[0] === 'clash')); go(B.fire, B.fire, 3); go(0, 0, 9); assert.equal(a.hp, 50, 'the answer lands'); assert.equal(b.hp, 100);
+  const late = duel(1.8); late.go(0, B.aim, 3); late.go(0, 0, 24); late.go(B.fire, B.aim, 3); late.go(0, 0, 9); assert.equal(late.b.hp, 50, 'no second parry so soon');
+});
+test('knife: hold and let go throws it, it comes back, and a parry returns it to the thrower', () => {
+  const { a, b, go, log } = duel(9); go(B.fire, 0, 30); assert.equal(b.hp, 100); go(0, 0, 3, -.02); assert.equal(a.p.mags[0], 0); go(0, 0, 21); assert.equal(b.hp, 25); assert.ok(log.some((v) => v[0] === 'stuck' && v[3] === b.id)); go(0, 0, 60); assert.equal(a.p.mags[0], 1);
+  const two = duel(9); two.go(B.fire, 0, 30); two.go(0, 0, 9, -.02); two.go(0, B.aim, 3); two.go(0, 0, 30); assert.equal(two.b.hp, 100); assert.ok(two.log.some((v) => v[0] === 'back')); assert.equal(two.a.hp, 25, 'hit by their own knife');
+  const head = duel(9); head.go(B.fire, 0, 30); head.go(0, 0, 3, .02); head.go(0, 0, 21); assert.ok(!head.b.alive, 'a knife to the head kills');
+});
+for (const mode of ['ffa', 'tdm']) test(`knife: bots fight a whole ${mode} match with knives alone`, () => {
+  const g = new Game({ mode, knife: true, rnd: dice(8, 8) }); g.balance(); const n = {}; let fell = 0; run(g, MODES[mode].time + 5, (m) => { for (const v of m.v) { n[v[0]] = (n[v[0]] || 0) + 1; if (v[0] === 'kill') { if (v[3] === -3) fell++; else assert.equal(v[3], 3); } } }); console.log(mode, n, 'fell', fell); assert.ok(n.kill > 20, `only ${n.kill} kills`); for (const k of ['clash', 'throw', 'back', 'stuck']) assert.ok(n[k] > 0, `never a ${k}`); assert.ok(fell < n.kill * .2, `${fell} falls`);
+});
+test('knife: prediction matches the server', () => {
+  const g = new Game({ mode: 'ffa', knife: true, rnd: dice(9, 1) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const e = g.join({}), w = new World(g.map), mine = copy(e.p); const rnd = dice(6, 2); let n = 0, c = [0, 0, 0, 0, 0];
+  for (let t = 0; t < 400; t++) { const list = []; for (let i = 0; i < 3; i++) { if (rnd() < .08) c = [(rnd() * 3 | 0) - 1, (rnd() * 3 | 0) - 1, rnd() * 6, rnd() - .5, rnd() * 256 | 0]; list.push([++n, ...c, -1]); } if (e.p.y < -10) { e.p.y = mine.y = 12; } g.input(e.id, list, g.now); for (const [s, x, z, yaw, pitch, b, k] of list) step(mine, { s, x, z, yaw, pitch, b, w: k }, w); assert.deepEqual(copy(mine), copy(e.p), `tick ${t}`); g.tick(TICK_MS); }
+});

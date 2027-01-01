@@ -4,6 +4,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as KIT from './kit.js';
 import { WEAPONS, COLORS, TEAMS, F, BODY } from '../shared/config.js';
 import { GUNS } from './guns.js';
+import { Grip } from './knife.js';
 const { kit } = KIT;
 
 const V = (...a) => new THREE.Vector3(...a), Q = () => new THREE.Quaternion(), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), RAD = Math.PI / 180;
@@ -60,7 +61,7 @@ export class Actor {
   static world = null;   // where the dead land
   static ash = null;     // told where crumbs should fly
   constructor(scene, info) {
-    this.scene = scene; this.fade = { value: 0 }; this.hot = { value: 0 }; this.root = new THREE.Group(); this.lean = new THREE.Group(); this.root.add(this.lean); scene.add(this.root); this.buffer = []; this.alive = true; this.turn = this.back = this.air = this.phase = this.gone = 0; this.fireT = this.hitT = 99; this.landT = 9; this.flinch = this.stepD = this.vy = this.vx = this.vz = 0; this.x = this.y = this.z = this.yaw = this.pitch = this.speed = 0; this.flags = F.alive | F.ground; this.hp = 100; this.weapon = 0; this.w = { Idle: 1 }; this.s = { aim: 1, ads: 0, dash: 0, reload: 0, dead: 0, lean: 0, wave: 0, gun: [0, 0, 0].map((_, i) => +!i) }; this.build(); this.dress(info);
+    this.scene = scene; this.fade = { value: 0 }; this.hot = { value: 0 }; this.root = new THREE.Group(); this.lean = new THREE.Group(); this.root.add(this.lean); scene.add(this.root); this.buffer = []; this.alive = true; this.turn = this.back = this.air = this.phase = this.gone = 0; this.fireT = this.hitT = 99; this.landT = 9; this.flinch = this.stepD = this.vy = this.vx = this.vz = 0; this.x = this.y = this.z = this.yaw = this.pitch = this.speed = 0; this.flags = F.alive | F.ground; this.hp = 100; this.weapon = 0; this.w = { Idle: 1 }; this.s = { aim: 1, ads: 0, dash: 0, reload: 0, dead: 0, lean: 0, wave: 0, gun: WEAPONS.map((_, i) => +!i) }; this.grip = new Grip(); this.build(); this.dress(info);
   }
   build() {
     if (!R) prepare(); const b = this.body = clone(kit.body.scene); this.lean.add(b); this.b = {}; b.traverse((o) => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.userData.shell = o.material.name === 'M_Main'; if (!o.userData.shell) o.material = crumble(dark, this.fade, this.hot); } });
@@ -89,6 +90,8 @@ export class Actor {
     if (w) { let best = -1, to = this.yaw; for (const o of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1]) { const a = this.yaw + o + lie, room = Math.min(...[.25, .7].map((h) => w.ray(this.x, this.y + h, this.z, Math.sin(a), 0, Math.cos(a), 2.3, null, false))); if (room > best + .25) { best = room; to = this.yaw + o; } if (room >= 2.25) break; } this.faceTo = to; }
     this.faceFrom = this.yaw + this.turn; this.alive = false; this.loose = null; this.gone = 0; for (const a of this.deaths) a.stop(); this.death = this.deaths[pick]; this.death.reset().play(); this.death.timeScale = 1.25; this.death.setEffectiveWeight(0); if (this.label) this.label.visible = false; }
   rise() { this.alive = true; this.born = 0; this.bodyAt = null; this.lean.position.y = 0; this.loose = null; for (const a of this.deaths) a.stop(); this.s.dead = 0; this.gone = 0; this.hitT = this.fireT = 99; this.landT = 9; this.air = 0; }
+  /** 'slash0', 'slash1', 'parry', 'throw' or 'clash' */
+  act(what) { this.grip.go(what); }
   fire() { this.fireT = 0; this.ups.shoot.reset().play(); }
   /** mine: I did this, so light them up. */
   hurt(mine) { if (mine) this.hot.value = .85; this.hitT = 0; this.flinch = (Math.random() - .5) * .5; const a = this.jolts[Math.random() < .6 ? 0 : 1]; a.reset().play(); a.setEffectiveWeight(.9); }
@@ -104,9 +107,9 @@ export class Actor {
     s.dead = near(s.dead, up ? 0 : 1, dt * 20); const live = 1 - s.dead; for (const k in this.acts) { const a = this.acts[k]; a.setEffectiveWeight((k === 'Land' ? land : this.w[k] / sum * (1 - land)) * live); if (GAITS[k]) a.time = this.phase * a.getClip().duration * .9999; } this.acts.Leap.time = clamp(.24 + this.air * 1.1, 0, 1.3); this.acts.Land.time = .1 + this.landT * .9; if (this.death) this.death.setEffectiveWeight(s.dead);
     // ---- arms
     const loading = up && !!(f & F.reload), ease12 = dt * 14; s.aim = near(s.aim, up ? 1 : 0, ease12); s.ads = near(s.ads, f & F.aim ? 1 : 0, ease12); s.dash = near(s.dash, dash ? 1 : 0, dt * (dash ? 34 : 13)); s.wave = near(s.wave, up && f & F.wave ? 1 : 0, dt * 10); s.calm = near(s.calm ?? (this.calm ? 1 : 0), this.calm ? 1 : 0, ease12);
-    if (loading) { this.loadT = (this.loadT || 0) + dt; } else this.loadT = s.reload < .05 ? 0 : this.loadT; const need = WEAPONS[this.weapon]?.reload || 1, load = clamp((this.loadT || 0) / need, 0, 1); s.reload = near(s.reload, loading ? 1 : 0, dt * 12); s.lean = near(s.lean, moving ? Math.cos(turn) * (this.back ? -1 : 1) * (want === 'Sprint' ? 11 : 7) : 0, dt * 8); for (let i = 0; i < 3; i++) s.gun[i] = near(s.gun[i], i === this.weapon ? 1 : 0, dt * 14);
+    if (loading) { this.loadT = (this.loadT || 0) + dt; } else this.loadT = s.reload < .05 ? 0 : this.loadT; const need = WEAPONS[this.weapon]?.reload || 1, load = clamp((this.loadT || 0) / need, 0, 1); s.reload = near(s.reload, loading ? 1 : 0, dt * 12); s.lean = near(s.lean, moving ? Math.cos(turn) * (this.back ? -1 : 1) * (want === 'Sprint' ? 11 : 7) : 0, dt * 8); for (let i = 0; i < s.gun.length; i++) s.gun[i] = near(s.gun[i], i === this.weapon ? 1 : 0, dt * 14);
     const reP = s.reload * s.gun[2], sh = this.fireT < .5 && id === 'pistol' ? 1 - ease(clamp((this.fireT - .2) / .3, 0, 1)) : 0, rest = s.aim * live; this.ups.reload.setEffectiveWeight(rest * reP); this.ups.reload.time = load * 1.66; this.ups.shoot.setEffectiveWeight(rest * (1 - reP) * sh); this.ups.hold.setEffectiveWeight(rest * (1 - reP) * (1 - sh));
-    if (!this.root.visible) return; this.body.visible = f & F.safe && up && !this.info.self ? Math.sin(performance.now() * .03) > -.6 : true; this.guns.forEach((g, i) => { g.visible = this.body.visible && i === this.weapon; });
+    if (!this.root.visible) return; this.body.visible = f & F.safe && up && !this.info.self ? Math.sin(performance.now() * .03) > -.6 : true; this.guns.forEach((g, i) => { g.visible = this.body.visible && i === this.weapon && !(id === 'knife' && f & F.reload); }); if (id === 'knife') { const par = f & F.guard; if (par && !this.parried) this.grip.go('parry'); this.parried = par; this.grip.update(dt, { cock: f & F.cock, away: f & F.reload, stun: f & F.stun }); }
     this.lean.rotation.y = up ? this.yaw + this.turn * live : this.faceFrom + wrap(this.faceTo - this.faceFrom) * ease(clamp(this.gone / .55, 0, 1)); this.lean.position.y = 0;
     // The mixer leaves a bone alone when its value has not changed, so put back what the clips said last time first
     if (this.said) MOVED.forEach((n, i) => b[n].quaternion.copy(this.said[i])); this.mixer.update(dt); this.said ??= MOVED.map(Q); MOVED.forEach((n, i) => this.said[i].copy(b[n].quaternion)); this.root.updateMatrixWorld(true);
@@ -120,7 +123,7 @@ export class Actor {
     // a dash throws the body forward along its path, legs trailing
     if (s.dash > 0 && live > 0) { const w = this.dashWay || 0; T.q.setFromAxisAngle(T.v.set(Math.cos(w), 0, -Math.sin(w)), s.dash * .62); spin(b.pelvis, T.q); for (const n of ['thigh_l', 'thigh_r', 'spine_01']) fresh(b[n]); }
     // chest: level with the look whatever the hips do; two-handed guns stand side-on
-    const lean = (s.lean + s.dash * 24 * Math.cos(wrap((this.dashWay || 0) - this.yaw)) - jolt * 13) * RAD * k, blade = -36 * long * (1 - s.reload * .35) * RAD; if (live > 0) T.q.setFromAxisAngle(Y, -this.turn * live), spin(b.spine_01, T.q); way(b.spine_01, T.now); T.q.setFromAxisAngle(Y, blade + jolt * this.flinch); rx(lean - look * .35, T.want).multiply(T.q).multiply(yaw).multiply(S.spine_01); face(b.spine_01, T.now.slerp(T.want, k)); fresh(b.spine_02); fresh(b.spine_03); spin(b.spine_03, rx(-look * .25, T.q));
+    const lean = (s.lean + s.dash * 24 * Math.cos(wrap((this.dashWay || 0) - this.yaw)) - jolt * 13) * RAD * k, blade = -36 * long * (1 - s.reload * .35) * RAD + s.gun[3] * clamp((this.grip.p.x + .19) * 1.5, -.3, .75); if (live > 0) T.q.setFromAxisAngle(Y, -this.turn * live), spin(b.spine_01, T.q); way(b.spine_01, T.now); T.q.setFromAxisAngle(Y, blade + jolt * this.flinch); rx(lean - look * .35, T.want).multiply(T.q).multiply(yaw).multiply(S.spine_01); face(b.spine_01, T.now.slerp(T.want, k)); fresh(b.spine_02); fresh(b.spine_03); spin(b.spine_03, rx(-look * .25, T.q));
     fresh(b.neck_01); const gaze = rx(-look, T.q).multiply(yaw); way(b.neck_01, T.now); T.want.copy(gaze).multiply(S.neck_01); face(b.neck_01, T.now.slerp(T.want, k * .6)); fresh(b.Head); way(b.Head, T.now); T.want.copy(gaze).multiply(T.tilt.setFromAxisAngle(Z, s.gun[0] * (.06 + s.ads * .16) * k)).multiply(s.gun[2] > .5 ? S.Head : S.level); face(b.Head, T.now.slerp(T.want, k * (1 - jolt * .6)));
     for (const n of ['clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r']) fresh(b[n]);
     if (!this.alive) this.rest();
@@ -128,7 +131,11 @@ export class Actor {
     // whatever the chest did not do of the pitch and the lean, the arms do
     if (k > 0) { rx(-look * .4 - lean, T.q); for (const n of ['upperarm_l', 'upperarm_r']) { spin(b[n], T.q); } for (const n of ['lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r']) fresh(b[n]); }
     const H = R.hand, gun = this.guns[this.weapon], aim = T.aim.copy(yaw).multiply(T.q.setFromAxisAngle(X, -this.pitch)), t = this.fireT, shoulder = where(b.upperarm_r, T.shoulder), left = where(b.upperarm_l, T.left), draw = ease(clamp(this.drawT / .2, 0, 1));
-    if (id !== 'pistol') {
+    if (id === 'knife') {
+      // The same swing as in first person, measured from this shoulder instead of the eye
+      const g = this.grip; T.gp.copy(g.p).add(T.v.set(.19, .2, -.02)).applyQuaternion(aim).add(shoulder); this.grab('r', T.gp, T.hq.copy(aim).multiply(g.q).multiply(R.fist), T.hint.set(-.7, -.7, -.2).applyQuaternion(yaw), 1); this.carry();
+      T.v.set(.06, -.24, .27).applyQuaternion(aim).add(left); this.grab('l', T.v, T.hq.copy(aim).multiply(facing('ready', 'l', [-.55, .55, .6], [-.55, -.5, .3])), T.hint.set(.7, -.7, -.1).applyQuaternion(yaw), 1 - s.wave);
+    } else if (id !== 'pistol') {
       // The gun goes where it should be and both arms follow it
       const g = GUNS[id], rifle = id === 'sniper', back = rifle ? .3 : .07, kick = t < back + .05 ? Math.sin(Math.min(1, t / (back / 6)) * Math.PI / 2) * (1 - ease(clamp((t - back / 6) / back, 0, 1))) * (rifle ? 1 : .35) : 0, bolt = !rifle ? 0 : t > .28 && t < 1.12 ? (t - .28) / .84 : s.reload > .5 && load > .76 ? (load - .76) / .24 : 0, work = bolt > 0 ? Math.sin(Math.min(1, bolt) * Math.PI) : 0, re = s.reload, port = Math.max(1 - s.aim, s.calm, s.wave) * (1 - re * .5), dip = 1 - draw;
       const q = T.gq.copy(aim).multiply(T.q.setFromEuler(T.e.set(-kick * .075 - re * .3 + dip * .7, 0, re * -.45 - work * .1, 'YXZ'))), p = T.gp.set((rifle ? .085 : .07) - re * .02, (rifle ? -.09 : -.15) + s.ads * .1 - re * .09 - dip * .25, (rifle ? .2 : .27) - kick * .055).applyQuaternion(aim).add(shoulder);

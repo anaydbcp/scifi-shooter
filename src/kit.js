@@ -1,12 +1,13 @@
 // Loads the two model files and joins kit pieces into as few meshes as possible.
 import * as THREE from 'three';
+import { forge } from './knife.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export const kit = { body: null, models: {}, signs: null };
 export async function load(progress) {
   const loader = new GLTFLoader(), base = import.meta.env.BASE_URL + 'models/', files = [['character', .3], ['kit', .7]], part = [0, 0], tell = () => progress(files.reduce((a, [, w], i) => a + w * part[i], 0));
   const [body, all] = await Promise.all(files.map(([f], i) => loader.loadAsync(`${base}${f}.glb`, (e) => { part[i] = Math.min(1, e.loaded / (e.total || 1.8e6)); tell(); }).then((g) => { part[i] = 1; tell(); return g; })));
-  kit.body = body; all.scene.updateMatrixWorld(true); for (const n of all.scene.children) kit.models[n.name] = bake(n);
+  kit.body = body; all.scene.updateMatrixWorld(true); for (const n of all.scene.children) kit.models[n.name] = bake(n); kit.models.Knife = forge();
 }
 /** One model as plain float arrays, one entry for each material. */
 function bake(root) {

@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { kit, model } from './kit.js';
 import { GUNS } from './guns.js';
+import { Grip, Streak } from './knife.js';
 import { rig, facing, reach, face, fresh, path, dark, paint } from './actors.js';
-import { WEAPONS, COLORS, TEAMS, MOVE, READY } from '../shared/config.js';
+import { WEAPONS, COLORS, TEAMS, MOVE, READY, KNIFE } from '../shared/config.js';
 
 const V = THREE.Vector3, at = (r, u, f) => new V(-r, u, f), X = new V(1, 0, 0), Y = new V(0, 1, 0), Z = new V(0, 0, 1), clamp01 = (x) => Math.max(0, Math.min(1, x)), smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); }, bump = (x, a, b) => (x <= a || x >= b ? 0 : Math.sin((x - a) / (b - a) * Math.PI)), part = (x, a, b) => smooth((x - a) / (b - a));
 // gun: where the right palm is. aim: the same while aiming. R, L: the shoulders, a little further forward than real ones so both hands reach.
@@ -13,6 +14,7 @@ const HOLD = {
   sniper: { gun: at(.15, -.19, .27), aim: at(0, -.2, .2), R: at(.3, -.42, -.1), L: at(-.17, -.36, .2) },
   smg: { gun: at(.16, -.235, .43), aim: at(0, -.25, .43), R: at(.27, -.43, .05), L: at(-.13, -.4, .3) },
   pistol: { gun: at(.13, -.155, .45), aim: at(0, -.114, .44), R: at(.26, -.36, 0), L: at(-.2, -.36, .12) },
+  knife: { gun: at(0, 0, 0), aim: at(0, 0, 0), R: at(.27, -.44, .06), L: at(-.25, -.44, .06) },
 };
 // Keyframes. Reload, left hand: [time, 0 at the gun .. 1 at the magazine .. 2 at the belt, how far the magazine is out]
 const SWAP = { sniper: [[0, 0, 0], [.1, 1, 0], [.17, 1, 0], [.25, 1, .13], [.36, 2, .13], [.45, 2, .13], [.6, 1, .13], [.67, 1, 0], [.72, 1, 0], [.8, 0, 0], [1, 0, 0]], smg: [[0, 0, 0], [.1, 1, 0], [.2, 1, .14], [.34, 2, .14], [.46, 2, .14], [.64, 1, .14], [.74, 1, 0], [.82, 1, 0], [.9, 0, 0], [1, 0, 0]], pistol: [[0, 0, 0], [.14, 1, .02], [.28, 2, .12], [.42, 2, .12], [.64, 1, .1], [.74, 1, 0], [.8, 1, 0], [.94, 0, 0], [1, 0, 0]] };
@@ -22,7 +24,7 @@ export class Hands {
   constructor() {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 1, .01, 10); this.cam.rotation.y = Math.PI; this.sun = new THREE.DirectionalLight('#fff3df', 2.6); this.sky = new THREE.HemisphereLight('#e4ecff', '#8d8478', 1); this.rig = new THREE.Group(); this.scene.add(this.sun, this.sun.target, this.sky, this.rig);
     this.slot = 0; this.draw = this.lit = 1; this.kick = this.land = this.step = this.breath = this.aim = this.air = this.pace = this.rush = 0; this.shot = 9; this.way = [0, 1]; this.sway = [0, 0];
-    this.flash = new THREE.Group(); for (const [s, c, z] of [[.1, '#ff9a2e', 0], [.055, '#fff4d6', -.01]]) { const star = new THREE.Shape(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = (i % 2 ? .4 : 1) * s; star.lineTo(Math.cos(a) * r, Math.sin(a) * r); } const m = new THREE.Mesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); m.position.z = z; this.flash.add(m); } this.flash.visible = false; this.scene.add(this.flash);
+    this.flash = new THREE.Group(); for (const [s, c, z] of [[.1, '#ff9a2e', 0], [.055, '#fff4d6', -.01]]) { const star = new THREE.Shape(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = (i % 2 ? .4 : 1) * s; star.lineTo(Math.cos(a) * r, Math.sin(a) * r); } const m = new THREE.Mesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); m.position.z = z; this.flash.add(m); } this.flash.visible = false; this.scene.add(this.flash); this.grip = new Grip(); this.streak = new Streak(this.scene);
   }
   /** Take the arms off the character: keep only the triangles that follow arm and finger bones. */
   build() {
@@ -36,6 +38,8 @@ export class Hands {
   swap(slot) { if (slot !== this.slot) { this.hold(slot); this.draw = 0; this.kick = 0; this.shot = 9; } }
   fire() { this.kick = 1; this.shot = 0; this.flash.visible = true; this.flashT = .045; this.flash.rotation.z = Math.random() * 6; }
   dash() { this.rush = 1; }
+  /** One thing the knife does: 'slash', 'parry', 'throw' or 'clash'. */
+  act(what) { if (what === 'slash') { this.side = this.side ? 0 : 1; what += this.side; this.streak.go(this.side, [0, -.16, -.06]); } this.grip.go(what); this.jolt = what === 'clash' ? 1 : 0; }
   look(dx, dy) { this.sway[0] = Math.max(-.016, Math.min(.016, this.sway[0] + dx * .08)); this.sway[1] = Math.max(-.013, Math.min(.013, this.sway[1] + dy * .08)); }
 
   /** p: the predicted fighter. speed: metres a second. sun: where it stands, lit: does it reach us. */
@@ -48,6 +52,7 @@ export class Hands {
     // a dash leaves the gun behind for an instant, then snaps it back
     const d = this.rush * this.rush; pos.x += this.way[0] * d * .05; pos.z -= this.way[1] * d * .075; pos.y -= d * .03; e.x += this.way[1] * d * .16; e.z += this.way[0] * d * .22;
     const k = this.kick * this.kick; pos.z -= k * (g.scope ? .09 : g.auto ? .03 : .055) * (1 - this.aim * .4); pos.y += k * .01; e.x -= k * (g.scope ? .1 : g.auto ? .045 : .2) * (1 - this.aim * .55);
+    if (g.melee) { this.knife(dt, p, pos, e, H); return this.shine(sun, lit, yaw); }
     let bolt = 0, hand = 0, out = 0, wrist; if (load > 0) { [hand, out] = path(SWAP[id], load); const tip = part(load, 0, .12) * (1 - part(load, id === 'sniper' ? .72 : .84, id === 'sniper' ? .84 : 1)), push = bump(load, .62, .76); if (id === 'sniper') { e.z += tip * .5; e.x -= tip * .24; pos.y += tip * .05 + push * .02; pos.x += tip * .03; pos.z += tip * .03; if (load > .8) bolt = (load - .8) / .2; } else { e.z += tip * .42; e.x -= tip * .5; e.y += tip * .3; pos.y += tip * .05 + push * .022; pos.x += tip * .05; } }
     else if (g.scope && this.shot > .26 && this.shot < 1.1) bolt = (this.shot - .26) / .84;
     if (bolt) { const w = bump(bolt, 0, 1); e.z -= w * .16 * (1 - this.aim); e.x -= w * .05; pos.z += bump(bolt, .3, .6) * -.03; }
@@ -65,7 +70,19 @@ export class Hands {
     // the magazine sits in the gun, or travels with the hand
     const moving = load > 0 && out > .001 && hand < 1.98; this.mag.visible = G.clip ? !(load > .36 && load < .45) : moving; const seat = G.clip ? new V(0, 0, 0) : new V(0, .01, -.11), s = G.clip ? 1 : .55; this.mag.scale.setScalar(s); if (hand > 1) { this.mag.position.copy(p0).sub(new V(...G.well).add(new V(.012, -.045, 0)).applyQuaternion(Q)).add(seat.applyQuaternion(Q)); } else this.mag.position.copy(seat.add(new V(0, -out, 0)).applyQuaternion(Q)).add(pos); this.mag.quaternion.copy(Q);
     this.muzzle = new V(...G.muzzle).applyQuaternion(gun.quaternion).add(gun.position); if (this.flash.visible) { this.flashT -= dt; if (this.flashT <= 0) this.flash.visible = false; this.flash.position.copy(this.muzzle); this.flash.scale.setScalar(g.scope ? 1.7 : .9); }
-    // ---- light from the same side as outside, or only the room's lamps
+    this.shine(sun, lit, yaw);
+  }
+  /** The right hand swings the knife, the left one is held ready. pos, e: how far walking and turning push them. */
+  knife(dt, p, pos, e, H) {
+    const R = this.R, b = this.b, away = p.mags[p.slot] < 1, k = this.grip.update(dt, { cock: p.cock > .18, away, stun: p.stun > 0 }), W = new THREE.Quaternion().setFromEuler(e), to = k.p.clone().applyQuaternion(W).add(pos), q = W.clone().multiply(k.q), gun = this.guns[this.slot]; this.streak.update(dt); this.jolt = Math.max(0, (this.jolt || 0) - dt * 6); to.z -= this.jolt * this.jolt * .07;
+    if (p.cock >= KNIFE.hold) to.y += Math.sin(this.breath * 26) * .0016;   // ready to fly
+    for (const [o, r] of this.still) o.quaternion.copy(r);
+    const arm = (s, palm, face0, from, hint) => { const u = b['upperarm_' + s], w = R.hand[s].grip.clone().applyQuaternion(face0).negate().add(palm); u.position.copy(from); const d = w.clone().sub(from), l = d.length(); if (l > .5) u.position.addScaledVector(d, (l - .5) / l); fresh(u); fresh(b['lowerarm_' + s]); fresh(b['hand_' + s]); reach(u, b['lowerarm_' + s], b['hand_' + s], w, hint, 1); face(b['hand_' + s], face0); };
+    arm('r', to, q.clone().multiply(R.fist), H.R, at(.5, -1, -.25)); gun.visible = !away; gun.position.copy(to); gun.quaternion.copy(q);
+    const busy = Math.max(0, k.p.x) * .5, lp = at(-.21 - busy * .2, -.215 - busy * .25, .42 - busy * .3).add(pos); arm('l', lp, W.clone().multiply(facing('ready', 'l', [-.55, .55, .6], [-.55, -.5, .3])), H.L, at(-.55, -1, -.2)); this.muzzle = to;
+  }
+  // ---- light from the same side as outside, or only the room's lamps
+  shine(sun, lit, yaw) {
     this.sun.intensity = .5 + this.lit * 2.7; this.sky.intensity = .85; this.sun.position.copy(sun).applyAxisAngle(Y, -yaw); if (!lit) this.sun.position.lerp(Y.clone().multiplyScalar(40), 1 - this.lit);
   }
   /** Where the barrel ends, in camera space. */
