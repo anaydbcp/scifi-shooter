@@ -1,0 +1,27 @@
+{
+  "name": "toon-shooter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5180 --strictPort",
+    "server": "wrangler dev --config server/wrangler.jsonc --port 8787",
+    "build": "vite build --base ./",
+    "test": "node --test test/*.test.mjs",
+    "assets": "node tools/build-assets.mjs",
+    "deploy:server": "wrangler deploy --config server/wrangler.jsonc"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^6.0.2",
+    "@fontsource/bowlby-one": "^6.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0",
+    "ws": "^8.23.4"
+  }
+}

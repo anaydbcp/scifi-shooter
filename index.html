@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Toon Shooter</title>
+<meta name="description" content="A cartoon arena shooter in your browser. Free-for-all, team deathmatch and co-op survival, online or against bots.">
+<meta name="theme-color" content="#1c2126">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f2b632'/%3E%3Cpath d='M16 5v7M16 20v7M5 16h7M20 16h7' stroke='%231c2126' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="tags"></div>
+<div id="hud" hidden>
+  <div id="scope" hidden></div><div id="hurt"></div><div id="from"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="marker"></div>
+  <div id="top"><div id="score"></div></div>
+  <canvas id="map" width="320" height="320"></canvas>
+  <div id="feed"></div><div id="news"></div><div id="medal"></div>
+  <div id="boss" hidden><span></span><div><i></i></div></div>
+  <div id="life"><div class="bar"><i></i></div><b></b></div>
+  <div id="arms"><div id="slots"></div><div id="ammo"><b></b><span></span></div><div id="nades"></div></div>
+  <div id="dead" hidden><h2></h2><p></p><div class="picks"></div></div>
+  <div id="chat"><div></div><input maxlength="90" autocomplete="off" aria-label="Chat message" hidden></div>
+  <div id="board" hidden></div>
+  <div id="net"></div>
+</div>
+<div id="touch" hidden><div id="stick"><i></i></div><button data-b="fire">Fire</button><button data-b="aim">Aim</button><button data-b="jump">Jump</button><button data-b="reload">Reload</button><button data-b="nade">Nade</button><button data-b="swap">Swap</button><button data-b="menu">Menu</button></div>
+<div id="menu" hidden></div>
+<div id="pause" hidden></div>
+<div id="load"><h1>Toon Shooter</h1><div><i></i></div><p>Unpacking the yard</p></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
