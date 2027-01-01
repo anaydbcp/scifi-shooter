@@ -2,7 +2,7 @@
 import '../src/style.css';
 const q = new URLSearchParams(location.search), page = new DOMParser().parseFromString(await (await fetch('/index.html')).text(), 'text/html'); page.querySelectorAll('script, #load').forEach((e) => e.remove()); document.body.append(...page.body.childNodes);
 const { save } = await import('../src/save.js'), { hud } = await import('../src/hud.js'), { menu, pause, invited, wire } = await import('../src/menu.js'), { MODES, WEAPONS, COLORS } = await import('../shared/config.js');
-for (const [k, v] of Object.entries({ scale: 1, shadows: true, sens: 1, quality: 'high' })) save[k] ??= v;
+for (const [k, v] of Object.entries({ scale: 1, shadows: true, turn: 1, quality: 'high' })) save[k] ??= v;
 // A stand-in for the arena: pale walls or a dark hall, with enough going on to hide a weak crosshair.
 const c = document.getElementById('view'), g = c.getContext('2d'), dark = q.get('bg') === 'dark', W = c.width = innerWidth * devicePixelRatio, H = c.height = innerHeight * devicePixelRatio, tone = dark ? ['#15181b', '#23282c', '#2e3438', '#8a4a1c'] : q.get('bg') === 'flat' ? ['#fff'] : ['#eef1f2', '#ffffff', '#cfd6da', '#e8892f'];
 g.fillStyle = tone[0]; g.fillRect(0, 0, W, H); if (tone[1]) { let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 90; i++) { g.fillStyle = tone[i % 11 === 0 ? 3 : 1 + i % 2]; const w = (r() * .16 + .02) * W; g.fillRect(r() * W - w / 2, r() * H, w, r() * .2 * H); } g.fillStyle = '#b9bfc4'; g.beginPath(); g.ellipse(W * .72, H * .6, H * .09, H * .3, 0, 0, 7); g.fill(); }

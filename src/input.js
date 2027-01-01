@@ -12,7 +12,7 @@ export function setup(c) {
   addEventListener('keyup', (e) => { down.delete(e.code); if (e.code === 'Tab') input.board = false; }); addEventListener('blur', () => { calm(); });
   addEventListener('mousedown', (e) => { if (!input.live || !input.locked) return; held.add(e.button); if (e.button === 0) input.tapped |= B.fire; }); addEventListener('mouseup', (e) => held.delete(e.button)); addEventListener('contextmenu', (e) => { if (input.live) e.preventDefault(); });
   addEventListener('wheel', (e) => { if (input.live && input.locked) input.on.swap?.(Math.sign(e.deltaY)); }, { passive: true });
-  addEventListener('mousemove', (e) => { if (!input.live || !input.locked) return; if (Math.abs(e.movementX) > 900 || Math.abs(e.movementY) > 900) return; look(e.movementX, e.movementY, .0023); });
+  addEventListener('mousemove', (e) => { if (!input.live || !input.locked) return; if (Math.abs(e.movementX) > 900 || Math.abs(e.movementY) > 900) return; look(e.movementX, e.movementY, .0069); });
   document.addEventListener('pointerlockchange', () => { const was = input.locked; input.locked = document.pointerLockElement === canvas; if (was && !input.locked) { calm(); input.on.unlock?.(); } });
   // ---- fingers
   const pad = document.getElementById('touch'), stick = document.getElementById('stick'), nub = stick.firstElementChild, used = new Map(); const wake = () => { if (input.touch) return; input.touch = true; document.body.classList.add('touch'); input.on.touch?.(); }; addEventListener('touchstart', wake, { passive: true });
@@ -22,7 +22,7 @@ export function setup(c) {
   const end = (e) => { for (const t of e.changedTouches) { const u = used.get(t.identifier); if (!u) continue; used.delete(t.identifier); if (u.k === 'stick') { sx = sz = 0; nub.style.transform = ''; } else if (u.k === 'b' && u.b !== 'aim' && B[u.b]) tb &= ~B[u.b]; } };
   for (const el of [canvas, pad]) { el.addEventListener('touchstart', begin, { passive: false }); el.addEventListener('touchmove', drag, { passive: false }); el.addEventListener('touchend', end); el.addEventListener('touchcancel', end); }
 }
-function look(dx, dy, k) { k *= save.sens * input.scale; input.yaw -= dx * k; if (Math.abs(input.yaw) > 1e3) input.yaw %= Math.PI * 2; input.pitch = Math.max(-1.45, Math.min(1.45, input.pitch - dy * k)); }
+function look(dx, dy, k) { k *= save.turn * input.scale; input.yaw -= dx * k; if (Math.abs(input.yaw) > 1e3) input.yaw %= Math.PI * 2; input.pitch = Math.max(-1.45, Math.min(1.45, input.pitch - dy * k)); }
 export function calm() { down.clear(); held.clear(); input.tapped = 0; input.board = false; sx = sz = 0; tb = 0; input.want = -1; for (const b of document.querySelectorAll('#touch .on')) b.classList.remove('on'); }
 export function grab() { if (input.touch || input.locked) return; const plain = () => canvas.requestPointerLock()?.catch?.(() => { });
   // Ask for the mouse without the system's acceleration, so the same hand movement always turns the same amount

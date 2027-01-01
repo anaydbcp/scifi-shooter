@@ -5,10 +5,10 @@ import { $, esc } from './hud.js';
 import { sound, wake } from './audio.js';
 // What each quality preset sets; render scale and shadows can still be changed on their own afterwards.
 const PRESETS = { low: { scale: .65, shadows: false }, medium: { scale: .85, shadows: true }, high: { scale: 1, shadows: true } };
-const SHOW = { scale: (v) => `${Math.round(v * 100)}%`, sens: (v) => v.toFixed(2) };
+const SHOW = { scale: (v) => `${Math.round(v * 100)}%`, turn: (v) => v.toFixed(2) };
 const range = (k, label, min, max, step) => `<label class="row"><span>${label}</span><input type="range" data-s="${k}" min="${min}" max="${max}" step="${step}" value="${save[k]}"><output>${SHOW[k](save[k])}</output></label>`;
 const pick = (k, label, list) => `<div class="row"><span id="l-${k}">${label}</span><div class="seg" role="group" aria-labelledby="l-${k}">${list.map(([v, n]) => `<button data-set="${k}" data-v="${v}" aria-pressed="${String(save[k]) === v}">${n}</button>`).join('')}</div></div>`;
-const sets = () => `<div class="sets">${range('sens', 'Sensitivity', .2, 3, .05)}${pick('quality', 'Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])}${range('scale', 'Render scale', .5, 1, .05)}${pick('shadows', 'Shadows', [['true', 'On'], ['false', 'Off']])}</div>`;
+const sets = () => `<div class="sets">${range('turn', 'Sensitivity', .1, 1.9, .05)}${pick('quality', 'Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])}${range('scale', 'Render scale', .5, 1, .05)}${pick('shadows', 'Shadows', [['true', 'On'], ['false', 'Off']])}</div>`;
 const KEYS = [['Space', 'jump'], ['Shift', 'dash'], ['R', 'reload'], ['1 2 3', 'guns']].map(([k, n]) => `<span><kbd>${k}</kbd>${n}</span>`).join('');
 let hooks = {}, mode = 'ffa', page = 'play', friends = false, invite = '', typed = '', told = '';
 
