@@ -133,6 +133,10 @@ export const sound = {
   close() { play('close', { ...ui, v: .16, vary: 0, or: (g) => tone(g, { len: .14, from: 620, end: 300, v: .6 }) }); },
   respawn() { play('respawn', { v: .28, rank: 4, vary: .01, or: (g) => tone(g, { len: .5, from: 200, end: 900, type: 'triangle', v: .5 }) }); },
   medal(n = 1) { if (!ctx) return; n = Math.max(1, Math.min(6, Math.round(n) || 1)); const g = spot('medal', null, .32, { rank: 5 }); if (g) chime(g, SCALE.slice(n - 1, n - 1 + Math.min(n, 4)), .085); },
+  /** One line of style: a tick, higher with every step of the rank. */
+  tick(rank) { const g = play('click', { ...ui, v: .2, vary: .01, rate: 1 + rank * .12 }); if (g) tone(g, { len: .05, from: 520 * 2 ** (rank / 6), type: 'square', v: .16 }); },
+  /** A new rank. */
+  rank(n) { if (!ctx) return; const g = spot('medal', null, .3, { rank: 5 }); if (!g) return; const r = 2 ** (SCALE[n] / 12); chime(g, [0, 7, 12], .055, .8, r); for (const f of [98, 147]) tone(g, { len: .34, from: f * r, end: f * r * 1.02, type: 'sawtooth', v: .14 }); },
   warn() { play('warn', { v: .26, every: 300, rank: 4, vary: 0, or: (g) => tone(g, { len: .1, from: 1000, type: 'square', v: .3 }) }); },
   horn(win) { if (!ctx) return; const g = spot('horn', null, .28, { rank: 7, len: 1.5 }); if (!g) return; chime(g, win ? [0, 4, 7, 12] : [3, 0, -5], win ? .13 : .2, .9, win ? 1 : .75); for (const n of win ? [-12, -5, 0, 4] : [-24, -12, -9]) tone(g, { t: win ? .39 : .4, len: win ? 1.5 : 1.3, from: 392 * 2 ** (n / 12), type: 'triangle', v: .16 }); },
   low(on) { bed('heart', on); },

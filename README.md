@@ -2,6 +2,8 @@
 
 A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, a pistol and a knife. Space jumps, and jumps again in the air; push towards a crate or an edge within reach to climb it; Shift dashes, on the ground or in the air. Falling off kills you. Hurting somebody another player finishes counts as an assist.
 
+Kills earn style: name the trick, chain them, and climb from Dusty to SSSingularity before the bar drains (`src/combo.js`). It is only for show and does not count towards the score.
+
 The knife slashes on a click and parries on the right button. A parry that stops a slash stuns whoever made it.
 
 **Play:** https://anaydbcp.github.io/scifi-shooter/
@@ -30,7 +32,7 @@ npm run deploy:server # Cloudflare; pushing to main deploys the client to GitHub
 
 ## Credits
 
-Everything is CC0.
+Everything is CC0, apart from the typeface: [Tektur](https://fonts.google.com/specimen/Tektur), under the SIL Open Font License.
 
 Models by [Quaternius](https://quaternius.com): [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (character and animations), [Sci-Fi Modular Guns](https://quaternius.com/packs/scifimodularguns.html), [Cyberpunk Game Kit](https://quaternius.com/packs/cyberpunkgamekit.html) (the rooftops).
 

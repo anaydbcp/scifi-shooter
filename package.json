@@ -11,7 +11,7 @@
     "deploy:server": "wrangler deploy --config server/wrangler.jsonc"
   },
   "dependencies": {
-    "@fontsource/saira": "^6.0.2",
+    "@fontsource/tektur": "^6.0.2",
     "three": "^0.188.0"
   },
   "devDependencies": {

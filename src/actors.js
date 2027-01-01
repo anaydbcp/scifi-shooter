@@ -16,7 +16,7 @@ function crumble(from, gone, hot) {
       varying vec3 vAt; uniform float gone, hot; float hs(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float ns(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(hs(i), hs(i + vec3(1,0,0)), f.x), mix(hs(i + vec3(0,1,0)), hs(i + vec3(1,1,0)), f.x), f.y), mix(mix(hs(i + vec3(0,0,1)), hs(i + vec3(1,0,1)), f.x), mix(hs(i + vec3(0,1,1)), hs(i + vec3(1,1,1)), f.x), f.y), f.z); }`).replace('#include <opaque_fragment>', `#include <opaque_fragment>
       gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(2.4, 2.1, 1.7), hot);
-      if (gone > 0.) { float q = ns(vAt * 26.) * .7 + ns(vAt * 61.) * .3, e = gone * 1.15 - .05; if (q < e) discard; gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(2.6, 1.15, .35), 1. - smoothstep(e, e + .1, q)); }`); }; return m;
+      if (gone > 0.) { vec3 box = floor(vAt * 24.); float q = hs(box) * .55 + ns(box * .22) * .45, e = gone * 1.15 - .05; if (q < e) discard; gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(2.6, 1.15, .35), 1. - smoothstep(e, e + .1, q)); }`); }; return m;
 }
 // Parts of a body that can touch the ground, and how thick it is there
 const TOUCH = { Head: .11, spine_03: .12, spine_01: .11, pelvis: .11, upperarm_l: .06, upperarm_r: .06, lowerarm_l: .045, lowerarm_r: .045, hand_l: .035, hand_r: .035, index_02_l: .012, index_02_r: .012, calf_l: .06, calf_r: .06, foot_l: .05, foot_r: .05, ball_l: .025, ball_r: .025 };
@@ -163,7 +163,7 @@ export class Actor {
   /** Name over the head, and health for your own team. Hidden behind walls like the fighter is. */
   tag(force) {
     const i = this.info; if (i.self) { if (this.label) { this.root.remove(this.label); this.label = null; } return; } const key = `${i.name}|${i.pal}|${Math.ceil(this.hp)}|${i.max}`; if (!force && key === this.tagKey) return; this.tagKey = key; if (!this.label) { const c = document.createElement('canvas'); c.width = 320; c.height = 84; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false })); this.label.scale.set(1.7, .446, 1); this.root.add(this.label); }
-    const t = this.label.material.map, g = t.image.getContext('2d'); g.clearRect(0, 0, 320, 84); g.font = '700 30px Saira, sans-serif'; g.textAlign = 'center'; g.shadowColor = '#101213'; g.shadowBlur = 5; g.fillStyle = i.pal ? '#8fdcff' : '#fff'; for (let n = 0; n < 3; n++) g.fillText(i.name, 160, 38); g.shadowBlur = 0; const k = clamp(this.hp / i.max, 0, 1); if (i.pal) { g.fillStyle = 'rgba(23, 32, 51, .84)'; g.fillRect(87, 53, 146, 15); g.fillStyle = k > .35 ? '#8fdcff' : '#ff6a4d'; g.fillRect(90, 56, 140 * k, 9); } t.needsUpdate = true;
+    const t = this.label.material.map, g = t.image.getContext('2d'); g.clearRect(0, 0, 320, 84); g.font = '800 27px Tektur, sans-serif'; g.textAlign = 'center'; g.shadowColor = '#101213'; g.shadowBlur = 5; g.fillStyle = i.pal ? '#8fdcff' : '#fff'; for (let n = 0; n < 3; n++) g.fillText(i.name, 160, 38); g.shadowBlur = 0; const k = clamp(this.hp / i.max, 0, 1); if (i.pal) { g.fillStyle = 'rgba(23, 32, 51, .84)'; g.fillRect(87, 53, 146, 15); g.fillStyle = k > .35 ? '#8fdcff' : '#ff6a4d'; g.fillRect(90, 56, 140 * k, 9); } t.needsUpdate = true;
   }
   remove() { this.scene.remove(this.root); this.mixer.stopAllAction(); this.skin?.dispose(); this.metal?.dispose(); if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); } }
 }
