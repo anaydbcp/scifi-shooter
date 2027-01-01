@@ -1,6 +1,6 @@
 # Scifi Shooter
 
-A sci-fi first-person shooter for the browser. Free-for-all and team deathmatch on a space station, with a sniper, a pistol and grenades. Online, bots fill in only until a second person joins; offline you play against bots.
+A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, an SMG and a pistol. Shift dashes, on the ground or in the air, and falling off kills you. Online, bots fill in only until a second person joins; offline you play against bots.
 
 **Play:** https://anaydbcp.github.io/scifi-shooter/
 
@@ -9,7 +9,7 @@ A sci-fi first-person shooter for the browser. Free-for-all and team deathmatch 
 - `shared/` is the whole simulation: movement, weapons, collision, bots and rules. The server runs it to decide, the browser runs the same code to predict your own fighter and to host offline matches.
 - `server/` is a Cloudflare Worker. Each room is one Durable Object ticking 20 times a second. Shots are checked against where targets were on the shooter's screen.
 - `src/` is the three.js client.
-- `shared/maps.js` describes the station once; both the walls you see and the walls you bump into come from it.
+- `shared/maps.js` describes the rooftops once; both what you see and what you bump into come from it.
 - `tools/` turns the raw packs into `public/models` and `public/sounds`.
 - `test/stage.html`, `test/anims.html`, `test/ui.html` and `test/audio.html` show the map, the characters, the interface and the sounds on their own while `npm run dev` is running.
 
@@ -30,7 +30,7 @@ npm run deploy:server # Cloudflare; pushing to main deploys the client to GitHub
 
 Everything is CC0.
 
-Models by [Quaternius](https://quaternius.com): [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (character and animations), [Sci-Fi Modular Guns](https://quaternius.com/packs/scifimodularguns.html), [Ultimate Modular Sci-Fi](https://quaternius.com/packs/ultimatemodularscifi.html) (the station).
+Models by [Quaternius](https://quaternius.com): [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (character and animations), [Sci-Fi Modular Guns](https://quaternius.com/packs/scifimodularguns.html), [Cyberpunk Game Kit](https://quaternius.com/packs/cyberpunkgamekit.html) (the rooftops).
 
 Sounds from [OpenGameArt](https://opengameart.org):
 

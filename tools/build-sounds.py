@@ -59,6 +59,8 @@ S = {}
 # Weapons: a Kenney laser for the sci-fi front, a recorded bang for weight, and a hall tail for the sniper.
 for i, (a, b, c) in enumerate([('000', '04', '01'), ('003', '06', '05'), ('004', '09', '04')], 1): S[f'sniper{i}'] = mix(L(f'scifi/laserLarge_{a}', 1, lo=50), L(f'bang/bang_{b}', .8, lo=70), L(f'bang/cannon_{c}', .45), L('scifi/laserRetro_003', .28, rate=1.1, to=.5), hall=.5, tail=.9, size=1.25)
 for i, (a, b, c) in enumerate([('000', '001', '01'), ('002', '004', '02'), ('000', '002', '03'), ('001', '001', '02')], 1): S[f'pistol{i}'] = mix(L(f'scifi/laserRetro_{a}', .75, rate=1.15 + i * .03, lo=90), L(f'scifi/laserSmall_{b}', .35, lo=200), L(f'bang/shot_{c}', .8, lo=80), hall=.22, tail=.3, size=.42)
+# The SMG fires 12 times a second, so each shot is short, dry and light.
+for i, (a, b, c) in enumerate([('000', '000', '01'), ('001', '003', '02'), ('002', '001', '03'), ('003', '002', '01'), ('004', '004', '02')], 1): S[f'smg{i}'] = mix(L(f'scifi/laserSmall_{a}', .55, rate=1.25 + i * .02, lo=220, len=.12), L(f'bang/shot_{c}', .9, rate=1.18, lo=110, len=.14), L(f'scifi/laserRetro_{b}', .3, rate=1.5, lo=300, len=.1), hall=.1, tail=.12, size=.2)
 S['bolt'] = mix(L('loose/cock', .9), L('sfx100v2/sfx100v2_air_03', .3, t=.06, rate=.8, lo=900), L('metalwood/metal_hit_01', .4, t=.3), size=.55)
 S['charge'] = mix(L('digital/phaserUp3', .7, rate=.7, to=1.1, hi=4500), L('scififx/misc_08', .18, t=.12))
 S['magout'] = mix(L('metalwood/tools_07', .7), L('metalwood/metal_open_01', .5, t=.03), size=.34)
@@ -68,11 +70,6 @@ S['rack'] = mix(L('loose/rifle1', 1, start=1.12), size=.32)
 S['draw1'] = mix(L('rpg/cloth2', .5, lo=150), L('metalwood/tools_08', .5, t=.06), L('digital/phaserUp4', .22, t=.1, hi=5000), size=.42)
 S['draw2'] = mix(L('rpg/cloth4', .5, lo=150, rate=1.2), L('sfx100v2/sfx100v2_metal_02', .5, t=.04), size=.3)
 S['empty'] = mix(L('sfx100/switch_02', .8, rate=1.3, lo=300), L('interface/toggle_004', .3, t=.01))
-S['pin'] = mix(L('rpg/metalLatch', .8, rate=1.2), L('sfx100v2/sfx100v2_metal_06', .6, t=.07, rate=1.15), L('interface/glass_003', .12, t=.08, rate=1.6))
-S['throw'] = mix(L('sfx100v2/sfx100v2_air_03', .8, rate=.55, to=.95, hi=4500), L('rpg/cloth1', .5, lo=120, len=.25), size=.34)
-for i, (a, b) in enumerate([('metalwood/metal_hit_01', '000'), ('sfx100/metal_01', '003'), ('sfx100/metal_04', '004')], 1): S[f'bounce{i}'] = mix(L(a, .8), L(f'scifi/impactMetal_{b}', .6), size=.3)
-# Explosions: crunch, sub drop, debris, long hall.
-for i, (a, b, c) in enumerate([('000', '000', '03'), ('001', '001', '06'), ('004', '000', '09')], 1): S[f'boom{i}'] = mix(L(f'scifi/explosionCrunch_{a}', 1), L(f'scifi/lowFrequency_explosion_{b}', .7), L(f'bang/bang_{c}', .8, rate=.8), L('metalwood/metal_falling_01', .1, t=.35, hi=5000), hall=.6, tail=1.2, size=2.1)
 # Hits and damage.
 S['hit'] = mix(L('interface/tick_004', .9), L('interface/select_008', .5), L('sfx100/hit_02', .5, len=.07), size=.12)
 S['head'] = mix(L('interface/tick_004', .7, rate=1.25), L('sfx100/hit_02', .5, len=.07), L('interface/confirmation_003', .7, t=.02), L('interface/glass_004', .15, t=.02), size=.34)
@@ -86,8 +83,10 @@ for i, (a, b, c) in enumerate([(2.3, .8, .05), (2.7, 1, .12), (1.9, .7, .2)], 1)
 for i, (a, b) in enumerate([('00', '01'), ('01', '05'), ('02', '04'), ('07', '01'), ('08', '05'), ('06', '04')], 1): S[f'step{i}'] = mix(L(f'rpg/footstep{a}', 1), L(f'metalwood/metal_sheet_{b}', .2, rate=.8, hi=2600), L('scifi/impactMetal_002', .25), size=.22)
 S['jump'] = mix(L('rpg/cloth4', .8, lo=120), L('sfx100v2/sfx100v2_air_03', .25, rate=.8, hi=4000), L('rpg/footstep07', .5), size=.26)
 S['land1'] = mix(L('rpg/footstep03', .9), L('metalwood/metal_slam_01', .7), size=.36); S['land2'] = mix(L('rpg/footstep01', .9), L('sfx100/metal_08', .6), size=.38)
-S['slide'] = mix(L('sfx100v2/sfx100v2_air_02', .8, rate=.7, to=.45, hi=3200, len=.5, fade=.3), L('interface/scratch_004', .35, rate=.5, hi=2600, fade=.2), L('rpg/cloth1', .5), size=.75)
-S['health'] = mix(L('interface/confirmation_004', .7), L('scifi/forceField_002', .5), size=.6); S['nade'] = mix(L('metalwood/metal_close_01', .7), L('interface/select_005', .5, t=.08), size=.36)
+S['dash'] = mix(L('sfx100v2/sfx100v2_air_03', 1, rate=.9, to=1.7, lo=250, len=.3), L('digital/phaserUp4', .22, rate=1.4, hi=5200, len=.2), L('rpg/cloth1', .3, lo=200), size=.34)
+S['lift'] = mix(L('digital/phaserUp3', .8, rate=.9, to=1.3, hi=5000), L('sfx100v2/sfx100v2_air_03', .7, rate=.6, to=1.1), L('scifi/forceField_002', .4, len=.4), hall=.2, tail=.3, size=.7)
+S['fell'] = mix(L('sfx100v2/sfx100v2_air_02', 1, rate=.9, to=.4, len=.9, fade=.5), L('digital/phaserDown3', .35, rate=.6, hi=3000), hall=.3, tail=.5, size=1.1)
+S['health'] = mix(L('interface/confirmation_004', .7), L('scifi/forceField_002', .5), size=.6)
 # Menus and match events.
 S['click'] = mix(L('interface/toggle_001', .8), L('interface/select_007', .4)); S['hover'] = mix(L('interface/select_007', .7, rate=1.5), L('interface/tick_002', .3))
 S['open'] = mix(L('interface/maximize_008', .8), L('interface/open_001', .25, hi=6000)); S['close'] = mix(L('interface/minimize_008', .8), L('interface/close_001', .25, hi=6000))

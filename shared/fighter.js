@@ -1,67 +1,71 @@
 // One fighter moving and shooting for one command. The browser runs this to predict, the server runs it to decide,
 // so it may only depend on the fighter, the command and the world.
-import { STEP, BODY, MOVE, WEAPONS, W, B, GRENADE } from './config.js';
+import { STEP, BODY, MOVE, READY, WEAPONS, B } from './config.js';
 
+// dash: seconds of it left. dashWait: seconds until the next. spent: used since the feet last touched the floor.
+// edge: seconds left in which a jump still counts after walking off. hop, want: a jump or a click waiting for its moment.
+// fly: a launch pad is carrying you.
 export const fresh = () => ({
-  x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: true, yaw: 0, pitch: 0, duck: 0, slide: 0, rest: 0,
-  slot: 0, last: 0, guns: [W.sniper, W.pistol, W.grenade], mags: WEAPONS.map((w) => w.mag),
-  cool: 0, load: 0, bloom: 0, nades: GRENADE.start, toss: 0, held: 0, aim: 0, sprint: 0, seq: 0,
+  x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: true, yaw: 0, pitch: 0, dash: 0, dashWait: 0, spent: 0, edge: 0, hop: 0, fly: 0,
+  slot: 0, guns: [0, 1, 2], mags: WEAPONS.map((w) => w.mag), cool: 0, load: 0, bloom: 0, held: 0, want: 0, aim: 0, seq: 0,
 });
 const KEEP = Object.keys(fresh());
 export const copy = (from, to = {}) => { for (const k of KEEP) to[k] = Array.isArray(from[k]) ? from[k].slice() : from[k]; return to; };
-/** One of the body's heights, somewhere between standing and crouched. */
-export const tall = (p, k) => BODY[k] + (BODY.low[k] - BODY[k]) * (p.duck || 0);
 export const gun = (p) => WEAPONS[p.guns[p.slot]];
+export const canDash = (p) => p.dashWait <= 0 && !p.spent;
 
 /** Small repeatable random numbers, so a shot scatters the same on both sides. */
 export function dice(a, b) { let s = (Math.imul(a + 17, 73856093) ^ Math.imul(b + 29, 19349663)) >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 export const facing = (yaw, pitch) => { const c = Math.cos(pitch); return [Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c]; };
 
-/** cmd: { s: number, x, z: -1..1, yaw, pitch, b: buttons, w: wanted slot or -1 }. does(kind, data) hears about shots. */
+/** cmd: { s: number, x, z: -1..1, yaw, pitch, b: buttons, w: wanted slot or -1 }. does(kind, data) hears what happened. */
 export function step(p, cmd, world, does = null) {
-  const dt = STEP, b = cmd.b; p.seq = cmd.s; p.yaw = cmd.yaw; p.pitch = Math.max(-1.45, Math.min(1.45, cmd.pitch)); const pressed = b & ~p.held; p.held = b;
+  const dt = STEP, b = cmd.b, pressed = b & ~p.held; p.seq = cmd.s; p.yaw = cmd.yaw; p.pitch = Math.max(-1.45, Math.min(1.45, cmd.pitch)); p.held = b;
   // ---- weapon in hand
-  p.cool = Math.max(0, p.cool - dt); p.toss = Math.max(0, p.toss - dt);
-  if (cmd.w >= 0 && cmd.w < 3 && cmd.w !== p.slot && p.guns[cmd.w] >= 0 && (cmd.w !== W.grenade || p.nades > 0)) { if (p.slot !== W.grenade) p.last = p.slot; p.slot = cmd.w; p.load = 0; p.cool = Math.max(.22, Math.min(p.cool, .5)); p.bloom = 0; does?.('draw'); }
-  let g = gun(p); p.bloom = Math.max(0, p.bloom - dt * .11);
+  p.cool = Math.max(0, p.cool - dt); p.want = pressed & B.fire ? READY.early : Math.max(0, p.want - dt);
+  if (cmd.w >= 0 && cmd.w < 3 && cmd.w !== p.slot) { p.slot = cmd.w; p.load = 0; p.cool = Math.max(READY.draw, Math.min(p.cool, .5)); p.bloom = 0; if (!(pressed & B.fire)) p.want = 0; does?.('draw'); }
+  const g = gun(p);
   if (p.load > 0) { p.load -= dt; if (p.load <= 0) { p.load = 0; p.mags[p.slot] = g.mag; } }
-  else if (g.reload && p.mags[p.slot] < g.mag && ((pressed & B.reload) || (p.mags[p.slot] === 0 && p.cool <= 0))) { p.load = g.reload; does?.('reload'); }
-  // ---- walking
+  else if (p.mags[p.slot] < g.mag && ((pressed & B.reload) || (p.mags[p.slot] === 0 && p.cool <= 0))) { p.load = g.reload; does?.('reload'); }
+  p.aim = b & B.aim ? 1 : 0;
+  // ---- which way the keys point, in the world
   let x = Math.max(-1, Math.min(1, cmd.x)), z = Math.max(-1, Math.min(1, cmd.z)); const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
-  p.aim = b & B.aim && g.kind === 'gun' ? 1 : 0; const ran = p.sprint; p.sprint = b & B.sprint && z > .3 && !p.aim && !(b & B.fire) && !p.load && !(b & B.crouch) ? 1 : 0;
-  // ---- crouching, and sliding when it starts from a sprint
-  p.rest = Math.max(0, p.rest - dt); if (pressed & B.crouch && ran && p.ground && p.rest <= 0) { const v = Math.hypot(p.vx, p.vz); if (v > MOVE.walk) { p.slide = MOVE.slide; p.vx *= MOVE.slideSpeed / v; p.vz *= MOVE.slideSpeed / v; does?.('slide'); } }
-  if (p.slide > 0) { p.slide = Math.max(0, p.slide - dt); if (!p.ground || Math.hypot(p.vx, p.vz) < MOVE.crouch) p.slide = 0; if (!p.slide) p.rest = MOVE.slideRest; }
-  const low = b & B.crouch || p.slide > 0 || (p.duck > 0 && !world.roomy(p, BODY.h)); p.duck = low ? Math.min(1, p.duck + dt * MOVE.duck) : Math.max(0, p.duck - dt * MOVE.duck);
-  const top = (low ? MOVE.crouch : p.aim ? MOVE.aim : p.sprint ? MOVE.sprint : MOVE.walk), s = Math.sin(p.yaw), c = Math.cos(p.yaw), wx = (s * z - c * x) * top, wz = (c * z + s * x) * top;
-  if (p.slide > 0) { const k = 1 - MOVE.slideDrag * dt; p.vx *= k; p.vz *= k; } else if (p.ground) { const k = Math.max(0, 1 - MOVE.friction * dt); p.vx *= k; p.vz *= k; }
-  const ax = wx - p.vx, az = wz - p.vz, a = Math.hypot(ax, az), most = (p.slide > 0 ? 0 : p.ground ? MOVE.ground : (l > .05 ? MOVE.air : 0)) * dt; if (a > 1e-6) { const k = Math.min(1, most / a); p.vx += ax * k; p.vz += az * k; }
-  if (b & B.jump && p.ground && (p.duck === 0 || world.roomy(p, BODY.h))) { p.vy = MOVE.jump; p.ground = false; does?.('jump'); }
-  p.vy = Math.max(-30, p.vy - MOVE.gravity * dt); const falling = p.vy, was = p.ground; world.move(p, dt, tall(p, 'h')); if (!was && p.ground && falling < -4) does?.('land', falling);
-  if (p.ground) for (const l of world.lifts) if (Math.hypot(p.x - l.x, p.z - l.z) < l.r && p.y < l.y + .1 && p.y > l.y - .1) { p.vy = MOVE.lift; p.ground = false; p.slide = 0; does?.('lift'); }
-  // ---- shooting
-  if ((pressed & B.nade || (g.kind === 'throw' && pressed & B.fire)) && p.nades > 0 && p.toss <= 0) { p.nades--; p.toss = GRENADE.rate; p.cool = Math.max(p.cool, .5); p.load = 0; does?.('nade'); }
-  else if (g.kind === 'throw') { if (p.nades <= 0 && p.toss <= 0) { p.slot = p.last; p.cool = Math.max(p.cool, .3); does?.('draw'); } }
-  else if (b & B.fire && (g.auto || pressed & B.fire || cmd.f) && p.cool <= 0 && p.load <= 0) {
-    if (p.mags[p.slot] > 0) {
-      p.mags[p.slot]--; p.cool = g.rate; const wide = spread(p, g); p.bloom = Math.min(g.top, p.bloom + g.bloom); does?.('fire', { w: p.guns[p.slot], wide });
-    }
+  const s = Math.sin(p.yaw), c = Math.cos(p.yaw), keys = l > .05, dx = s * z - c * x, dz = c * z + s * x, v = Math.hypot(p.vx, p.vz);
+  // ---- dash: flat and straight, along the keys or else ahead
+  p.dashWait = Math.max(0, p.dashWait - dt); if (p.ground) { p.fly = 0; if (p.dash <= 0) p.spent = 0; }
+  if (pressed & B.dash && canDash(p)) { const k = MOVE.dash / (keys ? Math.hypot(x, z) : 1); p.vx = (keys ? dx : s) * k; p.vz = (keys ? dz : c) * k; p.vy = 0; p.dash = MOVE.dashTime; p.dashWait = MOVE.dashWait; p.spent = 1; p.fly = 0; does?.('dash'); }
+  // ---- running. In the air you keep the speed you left the floor with, and only steer it
+  else if (p.dash <= 0) {
+    const top = p.fly || (p.aim && p.ground) ? MOVE.aim : p.aim ? Math.max(MOVE.aim, Math.min(v, MOVE.run)) : MOVE.run;
+    if (p.ground) { const k = 1 - MOVE.friction * dt; p.vx *= k; p.vz *= k; }
+    if (p.fly) { p.vx += dx * MOVE.drift * dt; p.vz += dz * MOVE.drift * dt; const n = Math.hypot(p.vx, p.vz), most = Math.max(v, top); if (n > most) { p.vx *= most / n; p.vz *= most / n; } }
+    else { const ax = dx * top - p.vx, az = dz * top - p.vz, a = Math.hypot(ax, az), most = (p.ground ? MOVE.ground : keys ? MOVE.air : MOVE.brake) * dt; if (a > 1e-6) { const k = Math.min(1, most / a); p.vx += ax * k; p.vz += az * k; } }
   }
+  // ---- jumping: a little late or a little early still counts, and a press during a dash waits for its end
+  if (p.dash <= 0) p.edge = p.ground ? MOVE.late : Math.max(0, p.edge - dt);
+  p.hop = pressed & B.jump ? MOVE.early : p.dash > 0 ? p.hop : Math.max(0, p.hop - dt);
+  if (p.dash <= 0) { if ((p.hop > 0 && p.edge > 0) || (b & B.jump && p.ground)) { p.vy = MOVE.jump; p.ground = false; p.edge = p.hop = 0; does?.('jump'); } p.vy = Math.max(-30, p.vy - (p.vy > 0 ? MOVE.gravity : MOVE.fall) * dt); }
+  const falling = p.vy, was = p.ground; world.move(p, dt, BODY.h); if (!was && p.ground && falling < -4) does?.('land', falling);
+  if (p.dash > 0) { p.dash -= dt; if (p.dash < 1e-6) { p.dash = 0; const n = Math.hypot(p.vx, p.vz); if (n > MOVE.run) { p.vx *= MOVE.run / n; p.vz *= MOVE.run / n; } } }   // ends at running speed, not in a glide
+  if (p.ground) for (const q of world.lifts) if (Math.hypot(p.x - q.x, p.z - q.z) < q.r && Math.abs(p.y - q.y) < .1) { p.vx = q.vx; p.vy = q.vy; p.vz = q.vz; p.fly = 1; p.ground = false; p.dash = p.edge = p.hop = p.spent = 0; does?.('lift'); break; }
+  // ---- shooting
+  if ((p.want > 0 || (b & B.fire && (g.auto || cmd.f))) && p.cool <= 0 && p.load <= 0 && p.mags[p.slot] > 0) { p.want = 0; p.mags[p.slot]--; p.cool = g.rate; const wide = spread(p, g); p.bloom = Math.min(g.top, p.bloom + g.bloom); does?.('fire', { w: p.guns[p.slot], wide }); }
+  else if (p.cool <= 0) p.bloom = Math.max(0, p.bloom - dt * READY.settle);   // the trigger rests
 }
 /** How far shots stray right now, in radians. */
-export function spread(p, g = gun(p)) { if (g.scope && p.aim) return p.ground ? 0 : .03; const m = Math.min(1, Math.hypot(p.vx, p.vz) / MOVE.walk); return (g.spread + p.bloom) * (p.aim ? .45 : 1) * (1 - p.duck * .25) * (1 + m * .6) * (p.ground ? 1 : 1.8); }
+export function spread(p, g = gun(p)) { if (g.scope && p.aim) return p.ground ? 0 : .012; const m = Math.min(1, Math.hypot(p.vx, p.vz) / MOVE.run); return (g.spread + p.bloom) * (p.aim ? .45 : 1) * (1 + m * .2) * (p.ground ? 1 : 1.25); }
 
 /** Where the eyes are: every shot starts here and goes where you look. */
-export const eye = (p) => [p.x, p.y + tall(p, 'eye'), p.z];
+export const eye = (p) => [p.x, p.y + BODY.eye, p.z];
 /** Turn a direction a little, by chance. */
 export function stray(d, wide, rnd) { if (!wide) return d; const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * wide; const u = Math.hypot(d[0], d[2]) > 1e-4 ? [d[2], 0, -d[0]] : [1, 0, 0], l = Math.hypot(...u); u[0] /= l; u[2] /= l; const v = [d[1] * u[2], d[2] * u[0] - d[0] * u[2], -d[1] * u[0]]; const x = Math.cos(a) * r, y = Math.sin(a) * r, o = [0, 1, 2].map((i) => d[i] + u[i] * x + v[i] * y), m = Math.hypot(...o); return o.map((q) => q / m); }
 
-/** Distance at which a ray meets a fighter at (x,y,z), crouched by duck (0 to 1), or -1. out.head says where. */
-export function strike(o, d, x, y, z, duck, out) {
-  let best = -1; out.head = false; const p = { duck }, hy = y + tall(p, 'head'), r = BODY.headR, lx = o[0] - x, ly = o[1] - hy, lz = o[2] - z;
-  const b = lx * d[0] + ly * d[1] + lz * d[2], c = lx * lx + ly * ly + lz * lz - r * r, q = b * b - c; if (q >= 0) { const t = -b - Math.sqrt(q); if (t >= 0) { best = t; out.head = true; } else if (c < 0) { best = 0; out.head = true; } }
-  const R = BODY.wide, a = d[0] * d[0] + d[2] * d[2], e = lx * d[0] + lz * d[2], f = lx * lx + lz * lz - R * R, top = y + tall(p, 'top'), low = y + .02;
+/** Distance at which a ray meets a fighter at (x,y,z), or -1. out.head says where. */
+export function strike(o, d, x, y, z, out) {
+  let best = -1; out.head = false; const hy = y + BODY.head, r = BODY.headR, lx = o[0] - x, ly = o[1] - hy, lz = o[2] - z;
+  const b = lx * d[0] + ly * d[1] + lz * d[2], c = lx * lx + ly * ly + lz * lz - r * r, q = b * b - c; if (q >= 0) { const t = -b - Math.sqrt(q); if (t >= 0 || c < 0) { out.head = true; return Math.max(0, t); } }   // through the head is a head shot, whatever it meets first
+  const R = BODY.wide, a = d[0] * d[0] + d[2] * d[2], e = lx * d[0] + lz * d[2], f = lx * lx + lz * lz - R * R, top = y + BODY.top, low = y + .02;
   if (a > 1e-8) { const s = e * e - a * f; if (s >= 0) { const w = Math.sqrt(s); let t0 = (-e - w) / a, t1 = (-e + w) / a; if (Math.abs(d[1]) > 1e-8) { const p = (low - o[1]) / d[1], m = (top - o[1]) / d[1]; t0 = Math.max(t0, Math.min(p, m)); t1 = Math.min(t1, Math.max(p, m)); } else if (o[1] < low || o[1] > top) t1 = -1; if (t1 >= 0 && t0 <= t1) { const t = Math.max(0, t0); if (best < 0 || t < best) { best = t; out.head = false; } } } }
   return best;
 }

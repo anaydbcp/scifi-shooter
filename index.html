@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Scifi Shooter</title>
-<meta name="description" content="A sci-fi arena shooter in your browser. Free-for-all and team deathmatch, online with friends or against bots.">
+<meta name="description" content="A fast rooftop shooter in your browser. Free-for-all and team deathmatch, online with friends or against bots.">
 <meta name="theme-color" content="#1d2022">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23e8892f'/%3E%3Cpath d='M16 5v7M16 20v7M5 16h7M20 16h7' stroke='%231d2022' stroke-width='4'/%3E%3C/svg%3E">
 </head>
@@ -13,13 +13,13 @@
 <div id="hud" hidden>
   <div id="hurt"></div><canvas id="scope" hidden></canvas><canvas id="cross" hidden></canvas>
   <svg id="marker" viewBox="-40 -40 80 80" aria-hidden="true"><g><path class="hit" d="M10 10l8 8M-10 10l-8 8M10-10l8-8M-10-10l-8-8"/><path class="crown" d="M-6-37L0-31L6-37"/><circle class="done" r="26"/></g></svg>
-  <div id="from"></div>
+  <div id="dealt"></div><div id="from"></div>
   <div id="score"></div><div id="news" role="status"></div><div id="feed"></div>
-  <div id="life"><b></b><div><i></i></div></div>
+  <div id="life"><b></b><div><u></u><i></i><s></s></div></div>
   <div id="arms"><div id="ammo"><b></b><span></span></div><div id="slots"></div></div>
   <div id="dead" hidden></div><div id="board" hidden></div>
 </div>
-<div id="touch" hidden><div id="stick"><i></i></div><button data-b="fire">Fire</button><button data-b="aim">Aim</button><button data-b="jump">Jump</button><button data-b="crouch">Crouch</button><button data-b="swap">Swap</button><button data-b="menu">Menu</button></div>
+<div id="touch" hidden><div id="stick"><i></i></div><button data-b="fire">Fire</button><button data-b="aim">Aim</button><button data-b="jump">Jump</button><button data-b="dash">Dash</button><button data-b="swap">Swap</button><button data-b="menu">Menu</button></div>
 <div id="menu" hidden></div>
 <div id="pause" hidden></div>
 <div id="load"><h1>Scifi Shooter</h1><div><i></i></div><p>Loading</p></div>

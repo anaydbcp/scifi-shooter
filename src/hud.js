@@ -1,29 +1,30 @@
 // Everything flat on top of the picture while you play.
-import { WEAPONS, TEAMS, MODES, COLORS, GRENADE } from '../shared/config.js';
+import { MOVE, WEAPONS, TEAMS, MODES, COLORS } from '../shared/config.js';
 export const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const set = (el, k, v) => { const c = el._c ??= {}; if (c[k] === v) return; c[k] = v; if (k === 'html') el.innerHTML = v; else if (k === 'text') el.textContent = v; else if (k === 'hidden') el.hidden = v; else el.style.setProperty(k, v); };
-const el = {}; for (const id of ['hud', 'hurt', 'from', 'marker', 'score', 'feed', 'news', 'life', 'slots', 'ammo', 'dead', 'board']) el[id] = document.getElementById(id);
+const el = {}; for (const id of ['hud', 'hurt', 'from', 'marker', 'dealt', 'score', 'feed', 'news', 'life', 'slots', 'ammo', 'dead', 'board']) el[id] = document.getElementById(id);
 const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
 
-// Side views of the three weapons, a blast for barrels, and a ring for headshots
+// Side views of the three weapons, an arrow for a fall, and a ring for headshots
 const SHAPES = {
   sniper: 'M1 9h10l2-1h15v1h19v2H29l-1 2h-5l1 5h-4l-2-5h-4l-4 3H1zM13 2h13v4h-3v2h-2V6h-3v2h-2V6h-3z',
   pistol: 'M10 4h27v6H25l-2 4h-4l-2 5H9l3-9h-2zM20 11l-.6 1.6h2.4l.8-1.6z',
-  grenade: 'M20 1h7l6 7-1.5 1.5L27 5v2a6.5 6.5 0 1 1-7 0z',
-  blast: 'M24 0l2.6 5.6L32 3l-1 5.6 6 1.4-5 3.2 3 5-6-1-2 3-3-4-3 4-2-3-6 1 3-5-5-3.2 6-1.4L16 3l5.4 2.6z',
+  smg: 'M2 4h9v3h4V4h22v2h5v3h-5v2h-3l1 8h-5l-1-8h-4l-2 6h-5l2-6h-5V9h-4l-3 4H2z',
+  fall: 'M21 1h6v9h6l-9 9-9-9h6z',
   head: 'M24 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm0 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM22 8h4v4h-4z',
 };
-const icon = (id) => `<svg class="ic ${id}" viewBox="${{ sniper: '0 0 48 20', pistol: '8 2 30 18', grenade: '16 0 20 20' }[id] ?? '14 0 20 20'}" aria-hidden="true"><path fill-rule="evenodd" d="${SHAPES[id] ?? SHAPES.blast}"/></svg>`;
+const icon = (id) => `<svg class="ic ${id}" viewBox="${{ sniper: '0 0 48 20', smg: '0 1 44 19', pistol: '8 2 30 18' }[id] ?? '14 0 20 20'}" aria-hidden="true"><path fill-rule="evenodd" d="${SHAPES[id] ?? SHAPES.fall}"/></svg>`;
 const name = (o) => `<b><i style="background:${o.color}"></i>${esc(o.name)}</b>`;
 
 export const hud = {
   aim,
-  show(on) { el.hud.hidden = !on; if (!on) { el.feed.replaceChildren(); el.from.replaceChildren(); el.news.className = ''; el.marker.setAttribute('class', ''); } },
-  life(hp, max) { const k = Math.max(0, hp / max); set(el.life.querySelector('i'), 'width', `${k * 100}%`); set(el.life.querySelector('b'), 'text', String(Math.max(0, Math.ceil(hp)))); el.life.classList.toggle('low', k < .35); set(el.hurt, '--low', k < .35 && hp > 0 ? (.95 - k).toFixed(2) : '0'); },
+  show(on) { el.hud.hidden = !on; if (!on) { el.feed.replaceChildren(); el.from.replaceChildren(); el.news.className = ''; el.marker.setAttribute('class', ''); el.dealt.className = ''; el.hurt.className = ''; } },
+  life(hp, max) { const k = Math.max(0, hp / max); set(el.life.querySelector('i'), 'width', `${k * 100}%`); set(el.life.querySelector('u'), 'width', `${k * 100}%`); set(el.life.querySelector('b'), 'text', String(Math.max(0, Math.ceil(hp)))); el.life.classList.toggle('low', k < .35); set(el.hurt, '--low', k < .35 && hp > 0 ? (.95 - k).toFixed(2) : '0'); },
   arms(p) {
-    const g = WEAPONS[p.guns[p.slot]], gun = g.kind === 'gun', left = gun ? p.mags[p.slot] : p.nades, load = gun && p.load > 0;
-    set(el.slots, 'html', p.guns.map((w, i) => (w < 0 ? '' : `<div class="${i === p.slot ? 'on' : ''}${WEAPONS[w].kind !== 'gun' && !p.nades ? ' none' : ''}"><kbd>${i + 1}</kbd>${icon(WEAPONS[w].id)}${WEAPONS[w].kind === 'gun' ? '' : `<b>${p.nades}</b>`}</div>`)).join(''));
-    set(el.ammo.querySelector('b'), 'text', String(left)); set(el.ammo.querySelector('span'), 'text', load ? 'Reloading' : `/ ${gun ? g.mag : GRENADE.max}`); el.ammo.classList.toggle('low', !load && left <= (gun ? g.mag * .2 : 0)); set(el.ammo, '--load', load ? (1 - p.load / g.reload).toFixed(3) : '0');
+    const g = WEAPONS[p.guns[p.slot]], left = p.mags[p.slot], load = p.load > 0;
+    set(el.slots, 'html', p.guns.map((w, i) => `<div class="${i === p.slot ? 'on' : ''}"><kbd>${i + 1}</kbd>${icon(WEAPONS[w].id)}</div>`).join(''));
+    set(el.ammo.querySelector('b'), 'text', String(left)); set(el.ammo.querySelector('span'), 'text', load ? 'Reloading' : `/ ${g.mag}`); el.ammo.classList.toggle('low', !load && left <= g.mag * .2); set(el.ammo, '--load', load ? (1 - p.load / g.reload).toFixed(3) : '0');
+    set(el.life.querySelector('s'), 'width', `${Math.round((p.spent ? 0 : 1 - p.dashWait / MOVE.dashWait) * 50) * 2}%`);
   },
   score(mode, board, me, now) {
     if (!board) return; const time = `<time>${board.phase === 'over' ? 'Final' : board.until ? clock(board.until - now) : ''}</time>`; let h;
@@ -31,11 +32,17 @@ export const hud = {
     else { const mine = board.rows.find((r) => r[0] === me), lead = board.rows[0]?.[0] === me, other = board.rows[lead ? 1 : 0]; h = `<b class="you"><small>You</small>${mine?.[1] ?? 0}</b>${time}<b>${other?.[1] ?? 0}<small>${lead ? 'Next' : 'Best'}</small></b>`; }
     set(el.score, 'html', h);
   },
-  /** o = { by, to, gun, head, me }: by and to are { name, color }, leave by out for an accident; gun is a weapon id, anything else shows a blast; me lights the line up. */
+  /** o = { by, to, gun, head, me }: by and to are { name, color }, leave by out for an accident; gun is a weapon id, anything else shows a fall; me lights the line up. */
   feed(o) { const d = document.createElement('div'); d.className = o.me ? 'me' : ''; d.innerHTML = `${o.by ? name(o.by) : ''}${icon(o.gun)}${o.head ? icon('head') : ''}${name(o.to)}`; el.feed.append(d); while (el.feed.children.length > 4) el.feed.firstChild.remove(); setTimeout(() => d.remove(), 5000); },
   news(text) { clearTimeout(this.nt); el.news.textContent = text; el.news.className = 'on'; this.nt = setTimeout(() => { el.news.className = ''; }, 3500); },
-  hit(head, kill) { el.marker.setAttribute('class', ''); void el.marker.getBoundingClientRect(); el.marker.setAttribute('class', `on${head ? ' head' : ''}${kill ? ' kill' : ''}`); },
-  hurt(angle) { el.hurt.className = ''; void el.hurt.offsetWidth; el.hurt.className = 'on'; if (angle === null) return; const d = document.createElement('i'); d.style.transform = `rotate(${angle}rad)`; el.from.append(d); setTimeout(() => d.remove(), 1100); },
+  /** dmg adds up into one number beside the crosshair while you keep hitting. */
+  hit(head, kill, dmg = 0) {
+    el.marker.setAttribute('class', ''); void el.marker.getBoundingClientRect(); el.marker.setAttribute('class', `on${head ? ' head' : ''}${kill ? ' kill' : ''}`); const t = performance.now(), d = el.dealt; if (dmg) { this.sum = (t - (this.hitAt || 0) < 1200 ? this.sum : 0) + dmg; this.hitAt = t; } if (!this.sum) return;
+    d.textContent = Math.round(this.sum); d.className = ''; void d.offsetWidth; d.className = `on${head ? ' head' : ''}${kill ? ' kill' : ''}`; if (kill) this.hitAt = 0;
+  },
+  /** where: gives the angle to whoever did it, asked again every frame so the arrow stays true while you turn. hard: 0 to 1. */
+  hurt(where, hard = .4) { el.hurt.className = ''; void el.hurt.offsetWidth; el.hurt.style.setProperty('--hard', (.55 + hard * .45).toFixed(2)); el.hurt.className = 'on'; el.life.classList.remove('hit'); void el.life.offsetWidth; el.life.classList.add('hit'); if (!where) return; while (el.from.children.length > 3) el.from.firstChild.remove(); const d = document.createElement('i'); d.where = where; el.from.append(d); this.turn(); setTimeout(() => d.remove(), 1600); },
+  turn() { for (const d of el.from.children) { const a = d.where(); if (a !== null) d.style.transform = `rotate(${a}rad)`; } },
   dead(on, by = '', left = 0) { set(el.dead, 'hidden', !on); if (on) set(el.dead, 'html', `<b>${esc(by)}</b><span>Back in ${Math.max(0, Math.ceil(left / 1000))}</span>`); },
   board(on, o) {
     set(el.board, 'hidden', !on); if (!on || !o.board) return; const { mode, board, who, me, now, code } = o, rows = board.rows.map((r) => ({ r, i: who.get(r[0]) })).filter((q) => q.i), team = mode === 'tdm';
@@ -69,15 +76,12 @@ function aim(o) {
   g.globalAlpha = 1;
 
   if (glass) { dot(2); if (load) ring(30, load, WARM); else if (cool < 1) ring(30, cool, LIGHT); }
-  else if (o.id === 'pistol') {
-    const len = Math.round((o.aim ? 5 : 9) * k), a = fit(2 * k, w), b = fit(2 * k, h), gx = gap + (w & 1) / 2, gy = gap + (h & 1) / 2;
+  else if (o.id !== 'sniper') {
+    const len = Math.round((o.aim ? 5 : o.id === 'smg' ? 6 : 9) * k), a = fit(2 * k, w), b = fit(2 * k, h), gx = gap + (w & 1) / 2, gy = gap + (h & 1) / 2;
     if (load) ring(20, load, WARM); else { bar(-gx - len, -b / 2, len, b); bar(gx, -b / 2, len, b); bar(-a / 2, gy, a, len); if (!o.aim) bar(-a / 2, -gy - len, a, len); } dot(2);
-  } else if (o.id === 'sniper') {
+  } else {
     // Four loose arcs and no centre: from the hip it only shows roughly where the shot may go.
     const r = Math.max(18, Math.min(64, o.gap)); if (load) ring(r, load, WARM); else for (let i = 0; i < 4; i++) { const m = Math.PI / 4 + i * Math.PI / 2, v = .36; arc(r, m - v, m + v, 2, cool < 1 ? 'rgba(255, 255, 255, .35)' : ink); const part = Math.max(0, Math.min(1, cool * 4 - i)); if (cool < 1 && part > 0) arc(r, m - v, m - v + part * v * 2, 2, LIGHT, false); }
-  } else {
-    // A lob: the arc it flies over, the aim point, and shorter and shorter steps for the drop.
-    const t = fit(2 * k, h), ready = cool >= 1 ? ink : 'rgba(255, 255, 255, .4)'; arc(22, -Math.PI * .84, -Math.PI * .16, 2, ready); dot(3); [[11, 18], [19, 12], [27, 6]].forEach(([y, l]) => { const q = fit(l * k, w); bar(-q / 2, Math.round(y * k) - t / 2, q, t); });
   }
 
   g.lineCap = 'butt'; for (const [r, a, b, t, , back] of arcs) if (back) { const e = b - a < TAU ? edge / r : 0; g.strokeStyle = DARK; g.lineWidth = t + edge * 2; g.beginPath(); g.arc(cx, cy, r, a - e, b + e); g.stroke(); }

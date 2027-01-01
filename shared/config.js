@@ -1,30 +1,38 @@
 // Numbers both sides agree on. Change anything here that alters the simulation and bump VERSION.
-export const VERSION = 2;
+export const VERSION = 3;
 export const STEP = 1 / 60;          // one command covers this much time
 export const TICK_MS = 50;           // server tick
 export const INTERP_MS = 110;        // how far in the past other fighters are drawn
 export const HIGHEST_REWIND = 400;
 
-// low: the same measures while crouching or sliding
-export const BODY = { r: .36, step: .45, h: 1.84, eye: 1.66, head: 1.69, top: 1.5, headR: .2, wide: .34, low: { h: 1.28, eye: 1.08, head: 1.1, top: .94 } };
-export const MOVE = { walk: 4.9, sprint: 7.4, aim: 2.7, crouch: 2.5, ground: 105, air: 16, friction: 11, jump: 7.5, gravity: 21, lift: 12.4, duck: 7.5, slide: .72, slideSpeed: 10.4, slideDrag: .9, slideRest: .45 };
+export const BODY = { r: .36, step: .45, h: 1.84, eye: 1.66, head: 1.69, top: 1.5, headR: .23, wide: .34 };
+// Speeds in metres a second. ground, air and brake are how much of that can change in a second: on the floor, steering
+// in the air, and letting go in the air. fall replaces gravity on the way down, so a jump lands harder than it starts.
+// dash: how fast, for dashTime seconds, dashWait seconds from one to the next. late: a jump still counts this long after
+// walking off an edge. early: and this long before landing. drift: steering while a launch pad carries you.
+export const MOVE = { run: 7.5, aim: 4, ground: 200, air: 62, brake: 34, friction: 14, jump: 8.5, gravity: 23.2, fall: 35.6, drift: 4, dash: 27, dashTime: 11 / 60, dashWait: .9, late: .1, early: .1 };
+/** What a launch pad must throw you with to land on a point. from, to: [x, y, z] of the two floors. over: how far above the higher one you fly. */
+export function launch(from, to, over = 1.6) {
+  const vy = Math.sqrt(2 * MOVE.gravity * (Math.max(from[1], to[1]) + over - from[1])); let y = from[1], v = vy, t = 0;
+  do { v -= (v > 0 ? MOVE.gravity : MOVE.fall) * STEP; y += v * STEP; t += STEP; } while (v > 0 || y > to[1]); return { vx: (to[0] - from[0]) / t, vy, vz: (to[2] - from[2]) / t };
+}
+// Changing weapon takes draw seconds. A click that comes up to early seconds too soon still counts.
+export const READY = { draw: .15, early: .12, settle: .2 };
 
 // The same three for everybody. The place in this list is also the key you press, less one.
+// bloom: what each shot adds to the spread, up to top, until the trigger rests. far, least: where damage stops falling, and at what share.
 export const WEAPONS = [
-  { id: 'sniper', name: 'Sniper', kind: 'gun', dmg: 82, rate: 1.25, mag: 5, reload: 2.5, spread: .06, bloom: 0, top: .06, near: 200, far: 300, least: 1, zoom: 17, scope: true, kick: .05 },
-  { id: 'pistol', name: 'Pistol', kind: 'gun', dmg: 24, rate: .17, mag: 12, reload: 1.15, spread: .012, bloom: .012, top: .05, near: 20, far: 50, least: .55, zoom: 54, kick: .014 },
-  { id: 'grenade', name: 'Grenade', kind: 'throw', dmg: 105, rate: .85, mag: 0, reload: 0, spread: 0, bloom: 0, top: 0, zoom: 60, kick: 0 },
+  { id: 'sniper', name: 'Sniper', dmg: 82, rate: 1.25, mag: 5, reload: 2.5, spread: .045, bloom: 0, top: 0, near: 200, far: 300, least: 1, zoom: 17, scope: true, kick: .05 },
+  { id: 'smg', name: 'SMG', dmg: 13, rate: .083, mag: 32, reload: 1.5, spread: .008, bloom: .0014, top: .026, near: 12, far: 32, least: .4, zoom: 58, auto: true, kick: .005 },
+  { id: 'pistol', name: 'Pistol', dmg: 24, rate: .17, mag: 12, reload: 1.15, spread: .004, bloom: .005, top: .025, near: 22, far: 50, least: .55, zoom: 54, kick: .014 },
 ];
 export const W = Object.fromEntries(WEAPONS.map((w, i) => [w.id, i]));
 export const HEADSHOT = 1.6;
-export const GRENADE = { dmg: 105, radius: 5.2, fuse: 1.5, speed: 17, max: 3, start: 2, rate: .85 };
-export const SHELLS = { grenade: { g: 18, bounce: .45, fuse: GRENADE.fuse, r: .18 } };
-export const BARREL = { dmg: 95, radius: 4.6, hp: 40, back: 25 };
 
 // Buttons held down during one command
-export const B = { fire: 1, aim: 2, jump: 4, sprint: 8, reload: 16, nade: 32, wave: 64, crouch: 128 };
+export const B = { fire: 1, aim: 2, jump: 4, dash: 8, reload: 16, wave: 32 };
 // What other players see of a fighter
-export const F = { alive: 1, ground: 2, fire: 4, reload: 8, aim: 16, sprint: 32, safe: 64, wave: 128, crouch: 256, slide: 512 };
+export const F = { alive: 1, ground: 2, fire: 4, reload: 8, aim: 16, dash: 32, safe: 64, wave: 128 };
 
 export const COLORS = ['#2f6fde', '#d8342c', '#8a49d6', '#3f9e3a', '#e35fa4', '#e2c52f', '#15968a', '#343b47'];
 export const TEAMS = [{ name: 'Blue', color: '#2f6fde' }, { name: 'Red', color: '#d8342c' }];
