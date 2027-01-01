@@ -23,6 +23,8 @@ export function setup(c) {
   for (const el of [canvas, pad]) { el.addEventListener('touchstart', begin, { passive: false }); el.addEventListener('touchmove', drag, { passive: false }); el.addEventListener('touchend', end); el.addEventListener('touchcancel', end); }
 }
 function look(dx, dy, k) { k *= save.turn * input.scale; input.yaw -= dx * k; if (Math.abs(input.yaw) > 1e3) input.yaw %= Math.PI * 2; input.pitch = Math.max(-1.45, Math.min(1.45, input.pitch - dy * k)); }
+/** With a knife in hand the aim button is a parry, so it no longer stays down. */
+export function knife(on) { input.knife = on; tb &= ~B.aim; document.querySelector('#touch [data-b=aim]').classList.remove('on'); }
 export function calm() { down.clear(); held.clear(); input.tapped = 0; input.board = false; sx = sz = 0; tb = 0; input.want = -1; for (const b of document.querySelectorAll('#touch .on')) b.classList.remove('on'); }
 export function grab() { if (input.touch || input.locked) return; const plain = () => canvas.requestPointerLock()?.catch?.(() => { });
   // Ask for the mouse without the system's acceleration, so the same hand movement always turns the same amount

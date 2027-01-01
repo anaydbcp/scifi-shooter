@@ -9,12 +9,11 @@ const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${s
 const SHAPES = {
   sniper: 'M1 9h10l2-1h15v1h19v2H29l-1 2h-5l1 5h-4l-2-5h-4l-4 3H1zM13 2h13v4h-3v2h-2V6h-3v2h-2V6h-3z',
   pistol: 'M10 4h27v6H25l-2 4h-4l-2 5H9l3-9h-2zM20 11l-.6 1.6h2.4l.8-1.6z',
-  smg: 'M2 4h9v3h4V4h22v2h5v3h-5v2h-3l1 8h-5l-1-8h-4l-2 6h-5l2-6h-5V9h-4l-3 4H2z',
   knife: 'M2 8h11v5H2zM14 5h3v11h-3zM18 7h20l8 2-7 4H18z',
   fall: 'M21 1h6v9h6l-9 9-9-9h6z',
   head: 'M24 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm0 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM22 8h4v4h-4z',
 };
-const icon = (id) => `<svg class="ic ${id}" viewBox="${{ sniper: '0 0 48 20', smg: '0 1 44 19', pistol: '8 2 30 18', knife: '0 1 48 19' }[id] ?? '14 0 20 20'}" aria-hidden="true"><path fill-rule="evenodd" d="${SHAPES[id] ?? SHAPES.fall}"/></svg>`;
+const icon = (id) => `<svg class="ic ${id}" viewBox="${{ sniper: '0 0 48 20', pistol: '8 2 30 18', knife: '0 1 48 19' }[id] ?? '14 0 20 20'}" aria-hidden="true"><path fill-rule="evenodd" d="${SHAPES[id] ?? SHAPES.fall}"/></svg>`;
 const name = (o) => `<b><i style="background:${o.color}"></i>${esc(o.name)}</b>`;
 
 export const hud = {
@@ -23,7 +22,7 @@ export const hud = {
   life(hp, max) { const k = Math.max(0, hp / max); set(el.life.querySelector('i'), 'width', `${k * 100}%`); set(el.life.querySelector('u'), 'width', `${k * 100}%`); set(el.life.querySelector('b'), 'text', String(Math.max(0, Math.ceil(hp)))); el.life.classList.toggle('low', k < .35); set(el.hurt, '--low', k < .35 && hp > 0 ? (.95 - k).toFixed(2) : '0'); },
   arms(p) {
     const g = WEAPONS[p.guns[p.slot]], left = p.mags[p.slot], load = p.load > 0;
-    set(el.slots, 'html', p.guns.map((w, i) => `<div class="${i === p.slot ? 'on' : ''}${g.melee ? ' sole' : ''}${g.melee && !left ? ' out' : ''}">${g.melee ? '' : `<kbd>${i + 1}</kbd>`}${icon(WEAPONS[w].id)}</div>`).join(''));
+    set(el.slots, 'html', p.guns.map((w, i) => `<div class="${i === p.slot ? 'on' : ''}${WEAPONS[w].melee && !p.mags[i] ? ' out' : ''}"><kbd>${i + 1}</kbd>${icon(WEAPONS[w].id)}</div>`).join(''));
     set(el.ammo, 'hidden', !!g.melee); set(el.ammo.querySelector('b'), 'text', String(left)); set(el.ammo.querySelector('span'), 'text', load ? 'Reloading' : `/ ${g.mag}`); el.ammo.classList.toggle('low', !load && left <= g.mag * .2); set(el.ammo, '--load', load ? (1 - p.load / g.reload).toFixed(3) : '0');
     set(el.life.querySelector('s'), 'width', `${Math.round((p.spent ? 0 : 1 - p.dashWait / MOVE.dashWait) * 50) * 2}%`);
   },
@@ -48,7 +47,7 @@ export const hud = {
   board(on, o) {
     set(el.board, 'hidden', !on); if (!on || !o.board) return; const { mode, board, who, me, now, code } = o, rows = board.rows.map((r) => ({ r, i: who.get(r[0]) })).filter((q) => q.i), team = mode === 'tdm';
     const line = ({ r, i }) => `<tr class="${r[0] === me ? 'me' : ''}"><td>${team ? '' : `<i style="background:${COLORS[i.color]}"></i>`}${esc(i.name)}${i.bot ? '<small>bot</small>' : ''}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`, table = (list, cap = '') => `<table>${cap}<tr><th>Player</th><th>Kills</th><th>Deaths</th></tr>${list.map(line).join('')}</table>`;
-    let title = (o.knife ? 'Knife ' : '') + (o.knife ? MODES[mode].name.toLowerCase() : MODES[mode].name), sub = code ? `Room ${code}` : `First to ${MODES[mode].goal}`;
+    let title = MODES[mode].name, sub = code ? `Room ${code}` : `First to ${MODES[mode].goal}`;
     if (board.phase === 'over') { const win = team ? (board.best < 0 ? null : who.get(me)?.team === board.best) : board.best === me; title = win === null ? 'A draw' : win ? (team ? 'Your team wins' : 'You win') : team ? `${TEAMS[board.best].name} wins` : `${who.get(board.best)?.name ?? 'Nobody'} wins`; sub = `Next match in ${Math.max(0, Math.ceil((board.until - now) / 1000))}`; }
     set(el.board, 'html', `<header><h2>${esc(title)}</h2><p>${esc(sub)}</p></header><div>${team ? TEAMS.map((t, k) => table(rows.filter((q) => q.i.team === k), `<caption style="background:${t.color}">${t.name}<b>${board.teams[k]}</b></caption>`)).join('') : table(rows)}</div>`);
   },
@@ -82,7 +81,7 @@ function aim(o) {
     const ready = o.hold >= 1; dot(ready ? 2 : 4); if (load) ring(14, load, WARM); else if (o.hold > .4 && !ready) ring(14, o.hold, LIGHT);
     if (ready) { const len = Math.round(8 * k), a = fit(2 * k, w), b = fit(2 * k, h), gx = Math.round(9 * k) + (w & 1) / 2, gy = Math.round(9 * k) + (h & 1) / 2; bar(-gx - len, -b / 2, len, b); bar(gx, -b / 2, len, b); bar(-a / 2, gy, a, len); }
   } else if (o.id !== 'sniper') {
-    const len = Math.round((o.aim ? 5 : o.id === 'smg' ? 6 : 9) * k), a = fit(2 * k, w), b = fit(2 * k, h), gx = gap + (w & 1) / 2, gy = gap + (h & 1) / 2;
+    const len = Math.round((o.aim ? 5 : 9) * k), a = fit(2 * k, w), b = fit(2 * k, h), gx = gap + (w & 1) / 2, gy = gap + (h & 1) / 2;
     if (load) ring(20, load, WARM); else { bar(-gx - len, -b / 2, len, b); bar(gx, -b / 2, len, b); bar(-a / 2, gy, a, len); if (!o.aim) bar(-a / 2, -gy - len, a, len); } dot(2);
   } else {
     // Four loose arcs and no centre: from the hip it only shows roughly where the shot may go.

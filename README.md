@@ -1,8 +1,8 @@
 # Scifi Shooter
 
-A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, an SMG and a pistol. Shift dashes, on the ground or in the air, and falling off kills you.
+A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, a pistol and a knife. Space jumps, and jumps again in the air; push towards a crate or an edge within reach to climb it; Shift dashes, on the ground or in the air. Falling off kills you.
 
-Knife mode (experimental, in the settings) puts you in matches where everybody has only a knife: click to slash, hold and let go to throw, right click to parry. A parry stuns a slasher and sends a thrown knife back. Knife rooms have codes starting with K (free-for-all) or N (team deathmatch). Online, bots fill in only until a second person joins; offline you play against bots.
+The knife slashes on a click, flies when you hold and let go, and parries on the right button. A parry stuns a slasher and sends a thrown knife back.
 
 **Play:** https://anaydbcp.github.io/scifi-shooter/
 

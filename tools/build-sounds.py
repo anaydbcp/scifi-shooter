@@ -59,8 +59,6 @@ S = {}
 # Weapons: a Kenney laser for the sci-fi front, a recorded bang for weight, and a hall tail for the sniper.
 for i, (a, b, c) in enumerate([('000', '04', '01'), ('003', '06', '05'), ('004', '09', '04')], 1): S[f'sniper{i}'] = mix(L(f'scifi/laserLarge_{a}', 1, lo=50), L(f'bang/bang_{b}', .8, lo=70), L(f'bang/cannon_{c}', .45), L('scifi/laserRetro_003', .28, rate=1.1, to=.5), hall=.5, tail=.9, size=1.25)
 for i, (a, b, c) in enumerate([('000', '001', '01'), ('002', '004', '02'), ('000', '002', '03'), ('001', '001', '02')], 1): S[f'pistol{i}'] = mix(L(f'scifi/laserRetro_{a}', .75, rate=1.15 + i * .03, lo=90), L(f'scifi/laserSmall_{b}', .35, lo=200), L(f'bang/shot_{c}', .8, lo=80), hall=.22, tail=.3, size=.42)
-# The SMG fires 12 times a second, so each shot is short, dry and light.
-for i, (a, b, c) in enumerate([('000', '000', '01'), ('001', '003', '02'), ('002', '001', '03'), ('003', '002', '01'), ('004', '004', '02')], 1): S[f'smg{i}'] = mix(L(f'scifi/laserSmall_{a}', .55, rate=1.25 + i * .02, lo=220, len=.12), L(f'bang/shot_{c}', .9, rate=1.18, lo=110, len=.14), L(f'scifi/laserRetro_{b}', .3, rate=1.5, lo=300, len=.1), hall=.1, tail=.12, size=.2)
 S['bolt'] = mix(L('loose/cock', .9), L('sfx100v2/sfx100v2_air_03', .3, t=.06, rate=.8, lo=900), L('metalwood/metal_hit_01', .4, t=.3), size=.55)
 S['charge'] = mix(L('digital/phaserUp3', .7, rate=.7, to=1.1, hi=4500), L('scififx/misc_08', .18, t=.12))
 S['magout'] = mix(L('metalwood/tools_07', .7), L('metalwood/metal_open_01', .5, t=.03), size=.34)

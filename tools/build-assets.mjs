@@ -57,9 +57,6 @@ for (const f of files) {
 const rifle = await gltf(join(raw, 'guns', 'Sniper_1.gltf')), scope = await gltf(join(raw, 'parts', 'Scope_1.gltf')), sb = box(scope), rb = box(rifle); const top = rifle.flatMap((t) => t.p).filter((p) => p[0] > .1 && p[0] < .45).reduce((m, p) => Math.max(m, p[1]), 0);
 const RIFLE = { s: .54, grip: [-.15, .04, 0] }, whole = [...rifle.filter((t) => !t.node.startsWith('Magazine')), ...move(scope, [.28 - (sb[0] + sb[3]) / 2, top - sb[1] - .025, 0])]; add('Sniper', fit(whole, RIFLE.s, RIFLE.grip), .7); add('Sniper_Mag', fit(rifle.filter((t) => t.node.startsWith('Magazine')), RIFLE.s, RIFLE.grip));
 const hand = await gltf(join(raw, 'guns', 'Pistol_2.gltf')); add('Pistol', fit(hand, .36, [-.06, -.05, 0]));
-const SMG = { s: .46, grip: [-.1, -.02, 0] }, smg = chunks(await gltf(join(raw, 'guns', 'SMG_1.gltf'))).filter((c) => { const b = box(c); return (b[0] + b[3]) / 2 > -.3; }).flat(),   // without its stock, which would fill half the screen
-  isMag = (t) => t.node.startsWith('Magazine'); add('Smg', fit(smg.filter((t) => !isMag(t)), SMG.s, SMG.grip)); add('Smg_Mag', fit(smg.filter(isMag), SMG.s, SMG.grip));
-for (const n of new Set(smg.map((t) => t.node))) console.log('smg part', n, box(smg.filter((t) => t.node === n)).join(' ')); for (const [n, t] of [['Smg', fit(smg.filter((t) => !isMag(t)), SMG.s, SMG.grip)], ['Smg_Mag', fit(smg.filter(isMag), SMG.s, SMG.grip)]]) console.log(n, box(t).join(' '));
 await doc.transform(dedup(), prune({ keepAttributes: true }), quantize({ quantizePosition: 14, quantizeNormal: 8 })); await io.write(join(out, 'kit.glb'), doc);
 writeFileSync(new URL('../shared/colliders.js', import.meta.url), `// Made by tools/build-assets.mjs: the size of every model, [x0, y0, z0, x1, y1, z1].\nexport const SIZE = {\n${Object.entries(colliders).map(([k, v]) => `  ${k}: [${v.join(', ')}],`).join('\n')}\n};\n`);
 console.log(report.join('\n'), 'rifle top', r3(top), rb.join(' '));

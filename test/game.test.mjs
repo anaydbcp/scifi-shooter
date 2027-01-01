@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../shared/game.js';
 import { World } from '../shared/world.js';
 import { fresh, copy, step, strike } from '../shared/fighter.js';
-import { B, MODES, BODY, TICK_MS } from '../shared/config.js';
+import { B, MODES, BODY, TICK_MS, HP } from '../shared/config.js';
 import { dice } from '../shared/fighter.js';
 
 const run = (g, seconds, each) => { for (let i = 0; i < seconds * 1000 / TICK_MS; i++) { g.tick(TICK_MS); const news = g.news(); each?.(JSON.parse(news(1)), i); } };
@@ -14,7 +14,7 @@ const lane = (w, far) => { for (const a of w.node.filter((n) => n.y < .05 && w.a
 for (const mode of ['ffa', 'tdm']) for (const map of [0, 1]) test(`bots play a whole ${mode} match, round ${map + 1}`, () => {
   const g = new Game({ mode, rnd: dice(map + 1, 7) }); g.balance(); let kills = 0, over = 0, next = 0;
   run(g, MODES[mode].time + 20, (m) => { for (const v of m.v) { if (v[0] === 'kill') kills++; if (v[0] === 'map') next++; } if (g.phase === 'over') over++; if (Math.random() < .02) sane(g); });
-  assert.equal(g.fighters.size, 8); assert.ok(kills > 20, `only ${kills} kills`); assert.ok(over > 0, 'never ended'); assert.ok(next > 0, 'never moved on');
+  assert.equal(g.fighters.size, MODES[mode].fill); assert.ok(kills > 20, `only ${kills} kills`); assert.ok(over > 0, 'never ended'); assert.ok(next > 0, 'never moved on');
 });
 
 test('prediction: replaying commands gives exactly what the server has', () => {
@@ -32,7 +32,7 @@ test('a shot lands on the target the shooter saw, not where it is now', () => {
   const g = new Game({ mode: 'ffa', rnd: dice(1, 1) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const a = g.join({ name: 'a' }), b = g.join({ name: 'b' }), [p, q] = lane(g.world, 9);
   a.safe = b.safe = 0; a.p.slot = 1; a.p.x = p[0]; a.p.z = p[1]; a.p.y = b.p.y = 0; b.p.x = q[0]; b.p.z = q[1]; for (let i = 0; i < 6; i++) { a.heard = b.heard = g.now; g.tick(TICK_MS); } const then = g.now - 100; const side = [-(q[1] - p[1]) / 9, (q[0] - p[0]) / 9]; b.p.x += side[0] * 3; b.p.z += side[1] * 3; b.hist[b.hist.length - 1] = [g.now, b.p.x, 0, b.p.z, 0];
   const yaw = Math.atan2(q[0] - p[0], q[1] - p[1]), pitch = Math.atan2(1 - BODY.eye, 9);
-  g.input(a.id, [[a.p.seq + 1, 0, 0, yaw, pitch, B.fire, -1]], then); assert.ok(b.hp < 100, 'missed'); const hp = b.hp; a.p.cool = 0; a.p.bloom = 0; a.p.held = 0; g.input(a.id, [[a.p.seq + 1, 0, 0, yaw, pitch, B.fire, -1]], g.now + 50); assert.equal(b.hp, hp, 'hit a ghost');
+  g.input(a.id, [[a.p.seq + 1, 0, 0, yaw, pitch, B.fire, -1]], then); assert.ok(b.hp < HP, 'missed'); const hp = b.hp; a.p.cool = 0; a.p.bloom = 0; a.p.held = 0; g.input(a.id, [[a.p.seq + 1, 0, 0, yaw, pitch, B.fire, -1]], g.now + 50); assert.equal(b.hp, hp, 'hit a ghost');
 });
 
 test('hit shape: head, body, and a miss', () => {
@@ -46,40 +46,48 @@ test('nobody can move faster than time allows, and rubbish is ignored', () => {
 });
 
 test('people replace bots, and teams stay even', () => {
-  const g = new Game({ mode: 'tdm', rnd: dice(5, 5) }), ids = []; assert.equal(g.fighters.size, 8); for (let i = 0; i < 10; i++) ids.push(g.join({ name: 'p' + i }).id); const count = (t) => [...g.fighters.values()].filter((e) => e.team === t).length; assert.equal(count(0), 5); assert.equal(count(1), 5); assert.equal([...g.fighters.values()].filter((e) => e.bot).length, 0); ids.forEach((i) => g.leave(i)); assert.equal(count(0), 4); assert.equal(count(1), 4);
+  const g = new Game({ mode: 'tdm', rnd: dice(5, 5) }), ids = []; assert.equal(g.fighters.size, MODES.tdm.fill); for (let i = 0; i < 10; i++) ids.push(g.join({ name: 'p' + i }).id); const count = (t) => [...g.fighters.values()].filter((e) => e.team === t).length; assert.equal(count(0), 5); assert.equal(count(1), 5); assert.equal([...g.fighters.values()].filter((e) => e.bot).length, 0); ids.forEach((i) => g.leave(i)); assert.equal(count(0), MODES.tdm.fill / 2); assert.equal(count(1), MODES.tdm.fill / 2);
 });
 
 test('online: bots only until a second person comes, then people alone and level scores', () => {
-  const g = new Game({ mode: 'ffa', online: true, rnd: dice(6, 6) }), a = g.join({ name: 'a' }); assert.equal(g.fighters.size, 8); run(g, 20, () => { a.heard = g.now; }); a.kills = 4; const b = g.join({ name: 'b' }); assert.equal(g.fighters.size, 2); assert.equal(a.kills, 0); assert.ok(a.alive && b.alive); b.kills = 2; g.join({ name: 'c' }); assert.equal(g.fighters.size, 3); assert.equal(b.kills, 2); run(g, 5); assert.equal(g.fighters.size, 3); g.leave(b.id); g.leave(3e3); assert.equal(g.fighters.size, 2); g.leave(a.id); assert.equal(g.fighters.size, 8);
+  const g = new Game({ mode: 'ffa', online: true, rnd: dice(6, 6) }), a = g.join({ name: 'a' }); assert.equal(g.fighters.size, MODES.ffa.fill); run(g, 20, () => { a.heard = g.now; }); a.kills = 4; const b = g.join({ name: 'b' }); assert.equal(g.fighters.size, 2); assert.equal(a.kills, 0); assert.ok(a.alive && b.alive); b.kills = 2; g.join({ name: 'c' }); assert.equal(g.fighters.size, 3); assert.equal(b.kills, 2); run(g, 5); assert.equal(g.fighters.size, 3); g.leave(b.id); g.leave(3e3); assert.equal(g.fighters.size, 2); g.leave(a.id); assert.equal(g.fighters.size, MODES.ffa.fill);
   const t = new Game({ mode: 'tdm', online: true, rnd: dice(7, 7) }), p = [1, 2, 3, 4].map((i) => t.join({ name: 'p' + i })), side = (k) => p.filter((e) => t.fighters.has(e.id) && e.team === k).length; assert.equal(side(0), 2); assert.equal(side(1), 2); for (const e of p.filter((e) => e.team === 0)) t.leave(e.id); assert.equal(side(0), 1); assert.equal(side(1), 1); assert.equal(t.fighters.size, 2);
 });
 
 // ---- knives
 /** Two people facing each other on open floor, knives in hand. */
 const duel = (far) => {
-  const g = new Game({ mode: 'ffa', knife: true, rnd: dice(3, 3) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const a = g.join({ name: 'a' }), b = g.join({ name: 'b' }), [p, q] = lane(g.world, Math.max(far, 4)), l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-  Object.assign(a.p, { x: p[0], z: p[1], y: 0 }); Object.assign(b.p, { x: p[0] + (q[0] - p[0]) / l * far, z: p[1] + (q[1] - p[1]) / l * far, y: 0 }); a.safe = b.safe = 0; const yaw = Math.atan2(q[0] - p[0], q[1] - p[1]); a.p.yaw = yaw; b.p.yaw = yaw + Math.PI; g.events = []; const log = [];
+  const g = new Game({ mode: 'ffa', rnd: dice(3, 3) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const a = g.join({ name: 'a' }), b = g.join({ name: 'b' }), [p, q] = lane(g.world, Math.max(far, 4)), l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  Object.assign(a.p, { x: p[0], z: p[1], y: 0 }); Object.assign(b.p, { x: p[0] + (q[0] - p[0]) / l * far, z: p[1] + (q[1] - p[1]) / l * far, y: 0 }); a.safe = b.safe = 0; a.p.slot = b.p.slot = 2; const yaw = Math.atan2(q[0] - p[0], q[1] - p[1]); a.p.yaw = yaw; b.p.yaw = yaw + Math.PI; g.events = []; const log = [];
   /** Hold these buttons for so many commands, then let the clock run to match. */
   const go = (ba, bb, n, pitch = 0) => { for (let i = 0; i < n; i++) { for (const [e, k] of [[a, ba], [b, bb]]) g.input(e.id, [[e.p.seq + 1, 0, 0, e === a ? yaw : yaw + Math.PI, e === a ? pitch : 0, k, -1]], g.now); if (i % 3 === 2) { g.tick(TICK_MS); log.push(...g.events); g.events = []; } } };
   return { g, a, b, go, log };
 };
-test('knife: a click slashes, two slashes kill, and nobody is cut from too far off', () => {
-  const { a, b, go } = duel(1.8); assert.deepEqual(a.p.guns, [3]); go(B.fire, 0, 3); go(0, 0, 9); assert.equal(b.hp, 50); assert.equal(a.p.mags[0], 1, 'a click must not throw'); go(0, 0, 18); go(B.fire, 0, 3); go(0, 0, 9); assert.ok(!b.alive); assert.equal(a.kills, 1);
-  const far = duel(3.6); far.go(B.fire, 0, 3); far.go(0, 0, 9); assert.equal(far.b.hp, 100);
+test('knife: a click slashes, three slashes kill, and nobody is cut from too far off', () => {
+  const { a, b, go } = duel(1.8); go(B.fire, 0, 3); go(0, 0, 9); assert.equal(b.hp, HP - 50); assert.equal(a.p.mags[2], 1, 'a click must not throw'); for (let i = 0; i < 2; i++) { go(0, 0, 18); go(B.fire, 0, 3); go(0, 0, 9); } assert.ok(!b.alive); assert.equal(a.kills, 1);
+  const far = duel(3.6); far.go(B.fire, 0, 3); far.go(0, 0, 9); assert.equal(far.b.hp, HP);
 });
 test('knife: a parry stops the slash and leaves the attacker open', () => {
-  const { a, b, go, log } = duel(1.8); go(B.fire, B.aim, 3); go(0, 0, 9); assert.equal(b.hp, 100); assert.ok(a.p.stun > 0); assert.ok(log.some((v) => v[0] === 'clash')); go(B.fire, B.fire, 3); go(0, 0, 9); assert.equal(a.hp, 50, 'the answer lands'); assert.equal(b.hp, 100);
-  const late = duel(1.8); late.go(0, B.aim, 3); late.go(0, 0, 24); late.go(B.fire, B.aim, 3); late.go(0, 0, 9); assert.equal(late.b.hp, 50, 'no second parry so soon');
+  const { a, b, go, log } = duel(1.8); go(B.fire, B.aim, 3); go(0, 0, 9); assert.equal(b.hp, HP); assert.ok(a.p.stun > 0); assert.ok(log.some((v) => v[0] === 'clash')); go(B.fire, B.fire, 3); go(0, 0, 9); assert.equal(a.hp, HP - 50, 'the answer lands'); assert.equal(b.hp, HP);
+  const late = duel(1.8); late.go(0, B.aim, 3); late.go(0, 0, 24); late.go(B.fire, B.aim, 3); late.go(0, 0, 9); assert.equal(late.b.hp, HP - 50, 'no second parry so soon');
 });
 test('knife: hold and let go throws it, it comes back, and a parry returns it to the thrower', () => {
-  const { a, b, go, log } = duel(9); go(B.fire, 0, 30); assert.equal(b.hp, 100); go(0, 0, 3, -.02); assert.equal(a.p.mags[0], 0); go(0, 0, 21); assert.equal(b.hp, 25); assert.ok(log.some((v) => v[0] === 'stuck' && v[3] === b.id)); go(0, 0, 60); assert.equal(a.p.mags[0], 1);
-  const two = duel(9); two.go(B.fire, 0, 30); two.go(0, 0, 9, -.02); two.go(0, B.aim, 3); two.go(0, 0, 30); assert.equal(two.b.hp, 100); assert.ok(two.log.some((v) => v[0] === 'back')); assert.equal(two.a.hp, 25, 'hit by their own knife');
+  const { a, b, go, log } = duel(9); go(B.fire, 0, 30); assert.equal(b.hp, HP); go(0, 0, 3, -.02); assert.equal(a.p.mags[2], 0); go(0, 0, 21); assert.equal(b.hp, HP - 75); assert.ok(log.some((v) => v[0] === 'stuck' && v[3] === b.id)); go(0, 0, 60); assert.equal(a.p.mags[2], 1);
+  const two = duel(9); two.go(B.fire, 0, 30); two.go(0, 0, 9, -.02); two.go(0, B.aim, 3); two.go(0, 0, 30); assert.equal(two.b.hp, HP); assert.ok(two.log.some((v) => v[0] === 'back')); assert.equal(two.a.hp, HP - 75, 'hit by their own knife');
   const head = duel(9); head.go(B.fire, 0, 30); head.go(0, 0, 3, .02); head.go(0, 0, 21); assert.ok(!head.b.alive, 'a knife to the head kills');
 });
-for (const mode of ['ffa', 'tdm']) test(`knife: bots fight a whole ${mode} match with knives alone`, () => {
-  const g = new Game({ mode, knife: true, rnd: dice(8, 8) }); g.balance(); const n = {}; let fell = 0; run(g, MODES[mode].time + 5, (m) => { for (const v of m.v) { n[v[0]] = (n[v[0]] || 0) + 1; if (v[0] === 'kill') { if (v[3] === -3) fell++; else assert.equal(v[3], 3); } } }); console.log(mode, n, 'fell', fell); assert.ok(n.kill > 20, `only ${n.kill} kills`); for (const k of ['clash', 'throw', 'back', 'stuck']) assert.ok(n[k] > 0, `never a ${k}`); assert.ok(fell < n.kill * .2, `${fell} falls`);
+test('bots use all three weapons, and throw and parry now and then', () => {
+  const g = new Game({ mode: 'ffa', rnd: dice(8, 8) }); g.balance(); const n = {}, by = {}; for (let k = 0; k < 4; k++) run(g, MODES.ffa.time, (m) => { for (const v of m.v) { n[v[0]] = (n[v[0]] || 0) + 1; if (v[0] === 'kill') by[v[3]] = (by[v[3]] || 0) + 1; } }); console.log(n, by); for (const w of [0, 1, 2]) assert.ok(by[w] > 5, `weapon ${w}: ${by[w]} kills`); for (const k of ['swing', 'clash', 'throw']) assert.ok(n[k] > 0, `never a ${k}`);
+});
+test('a thrown knife comes back while you hold something else, and a stunned fighter cannot shoot', () => {
+  const { a, go, log } = duel(9); go(B.fire, 0, 30, .5); go(0, 0, 3, .5); assert.equal(a.p.mags[2], 0); a.p.slot = 1; go(0, 0, 60); assert.equal(a.p.mags[2], 1); a.p.stun = .5; const shots = () => log.filter((v) => v[0] === 'f').length; go(B.fire, 0, 9); assert.equal(shots(), 0); go(0, 0, 30); go(B.fire, 0, 3); assert.equal(shots(), 1);
 });
 test('knife: prediction matches the server', () => {
-  const g = new Game({ mode: 'ffa', knife: true, rnd: dice(9, 1) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const e = g.join({}), w = new World(g.map), mine = copy(e.p); const rnd = dice(6, 2); let n = 0, c = [0, 0, 0, 0, 0];
-  for (let t = 0; t < 400; t++) { const list = []; for (let i = 0; i < 3; i++) { if (rnd() < .08) c = [(rnd() * 3 | 0) - 1, (rnd() * 3 | 0) - 1, rnd() * 6, rnd() - .5, rnd() * 256 | 0]; list.push([++n, ...c, -1]); } if (e.p.y < -10) { e.p.y = mine.y = 12; } g.input(e.id, list, g.now); for (const [s, x, z, yaw, pitch, b, k] of list) step(mine, { s, x, z, yaw, pitch, b, w: k }, w); assert.deepEqual(copy(mine), copy(e.p), `tick ${t}`); g.tick(TICK_MS); }
+  const g = new Game({ mode: 'ffa', rnd: dice(9, 1) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const e = g.join({}), w = new World(g.map), mine = copy(e.p); const rnd = dice(6, 2); let n = 0, c = [0, 0, 0, 0, 0];
+  for (let t = 0; t < 400; t++) { const list = []; for (let i = 0; i < 3; i++) { if (rnd() < .08) c = [(rnd() * 3 | 0) - 1, (rnd() * 3 | 0) - 1, rnd() * 6, rnd() - .5, rnd() * 256 | 0]; list.push([++n, ...c, rnd() < .01 ? rnd() * 3 | 0 : rnd() < .03 ? 2 : -1]); } if (e.p.y < -10) { e.p.y = mine.y = 12; } g.input(e.id, list, g.now); for (const [s, x, z, yaw, pitch, b, k] of list) step(mine, { s, x, z, yaw, pitch, b, w: k }, w); assert.deepEqual(copy(mine), copy(e.p), `tick ${t}`); g.tick(TICK_MS); }
+});
+
+test('the real map: every launch pad works from anywhere on it, and every roof can be reached', () => {
+  const w = new World(0).nav(); for (const l of w.lifts) for (let a = 0; a < 6.2; a += .5) { const p = Object.assign(fresh(), { x: l.x + Math.cos(a) * l.r * .97, z: l.z + Math.sin(a) * l.r * .97, y: l.y }); let n = 0; do step(p, { s: ++n, x: 0, z: 0, yaw: 0, pitch: 0, b: 0, w: -1 }, w); while (!p.ground && n < 300); assert.ok(p.ground && p.y > l.y - 2.5 && Math.hypot(p.x - l.x, p.z - l.z) > 7, `pad ${l.x.toFixed(1)} ${l.z.toFixed(1)} from ${a}: ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}`); }
+  for (const q of w.pads) { const k = w.spot(q.x, q.z, q.y), o = w.node[k]; assert.ok(Math.hypot(o.x - q.x, o.z - q.z) < 1 && Math.abs(o.y - q.y) < .5); } for (const s of w.map.slabs) assert.ok(w.open.some((o) => Math.hypot(o[0] - s[1], o[1] - s[2]) < 3 && Math.abs(o[2] - s[3]) < .1) || /x1/.test(s[0]), `nowhere to stand on ${s}`);
 });

@@ -9,12 +9,12 @@ export const SKILL = {
   hard: { react: .26, wobble: .032, turn: 9, hurt: .7, dodge: 1.8, parry: .6 },
 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-// The distance each gun likes to fight at, and where one takes over from the next
-const LIKES = { sniper: 26, smg: 9, pistol: 16, knife: 1.8 }, NEAR = 12, FAR = 23;
+// The distance each weapon likes to fight at, and where one takes over from the next
+const LIKES = { sniper: 26, pistol: 12, knife: 1.8 }, NEAR = 3.6, FAR = 23;
 
 export class Brain {
   constructor(skill = 'normal', rnd = Math.random) { this.rnd = rnd; this.s = SKILL[skill] || SKILL.normal; this.reset(); }
-  reset() { this.foe = null; this.seen = 0; this.look = 0; this.visible = false; this.last = null; this.path = null; this.plan = 0; this.side = 1; this.swap = 0; this.wx = this.wy = 0; this.px = this.pz = 0; this.check = 0; this.rest = this.burst = 0; this.goal = null; this.leap = null; this.stood = null; this.wind = 0; this.saw = null; }
+  reset() { this.foe = null; this.seen = 0; this.look = 0; this.visible = false; this.last = null; this.path = null; this.plan = 0; this.side = 1; this.swap = 0; this.wx = this.wy = 0; this.px = this.pz = 0; this.check = 0; this.rest = this.burst = 0; this.goal = null; this.leap = null; this.stood = null; this.wind = 0; this.saw = null; this.hurl = false; }
 
   /** dt seconds have passed; returns the command template to run until next time. */
   think(e, game, dt) {
@@ -28,8 +28,9 @@ export class Brain {
     }
     const foe = this.foe?.alive ? this.foe : null, g = gun(p); if (!foe) this.visible = false; if (this.visible) this.seen += dt;
     const dist = foe ? Math.hypot(foe.p.x - p.x, foe.p.z - p.z) : 99;
-    // ---- which gun
-    if (this.swap <= 0 && !g.melee) { this.swap = 1; const near = NEAR + (g.id === 'smg' ? 3 : 0), far = FAR + (g.id === 'sniper' ? -3 : 0); let s = dist < near ? W.smg : dist < far ? W.pistol : W.sniper; if (this.visible && p.mags[s] === 0) s = [W.pistol, W.smg, W.sniper].find((k) => p.mags[k] > 0) ?? s; if (s !== p.slot) cmd.w = s; }
+    // ---- which weapon: the knife only for somebody right here, and the pistol again once it is thrown
+    if (g.melee && !p.mags[p.slot]) this.swap = 0;
+    if (this.swap <= 0) { this.swap = .8; const near = this.visible && !p.lost && Math.abs(foe.p.y - p.y) < .9 ? NEAR + (g.melee ? 2.5 : 0) : 0, far = FAR + (g.id === 'sniper' ? -3 : 0); let s = dist < near ? W.knife : dist < far ? W.pistol : W.sniper; if (this.visible && p.mags[s] === 0) s = [W.pistol, W.sniper].find((k) => p.mags[k] > 0) ?? s; if (this.visible && !p.lost && dist > 5 && dist < 16 && R() < .08) { s = W.knife; this.swap = 2; this.hurl = true; } if (s !== p.slot) cmd.w = s; }
     if (!this.visible && p.mags[p.slot] < g.mag * .5 && !p.load) cmd.b |= B.reload;
     // ---- where to go. Nobody changes their mind in mid-air
     const like = LIKES[g.id];
@@ -66,11 +67,11 @@ export class Brain {
     let yaw = p.yaw, pitch = 0; if (foe && this.visible) { yaw = Math.atan2(foe.p.x - p.x, foe.p.z - p.z) + this.wx; pitch = Math.atan2(foe.p.y + BODY.top * .8 - eye(p)[1], Math.max(.6, dist)) + this.wy * .6; if (g.melee && dist > 4) { const t = dist / KNIFE.speed; yaw = Math.atan2(foe.p.x + foe.p.vx * t - p.x, foe.p.z + foe.p.vz * t - p.z) + this.wx * .6; pitch += .5 * KNIFE.gravity * t * t / dist; } } else if (mx || mz) yaw = Math.atan2(mx, mz);
     const turn = this.s.turn * dt, dy = wrap(yaw - p.yaw), dp = pitch - p.pitch; cmd.yaw = p.yaw + Math.max(-turn, Math.min(turn, dy * .5)); cmd.pitch = p.pitch + Math.max(-turn, Math.min(turn, dp * .5));
     const s = Math.sin(cmd.yaw), c = Math.cos(cmd.yaw); cmd.z = mx * s + mz * c; cmd.x = -mx * c + mz * s;
-    // ---- pull the trigger. The SMG goes in bursts
+    // ---- pull the trigger
     const off = Math.abs(wrap(yaw - cmd.yaw)) * Math.max(3, dist);
     if (g.melee) this.duel(p, e, game, cmd, foe, dist, off, dt);
     else if (foe && this.visible && this.seen > this.s.react && off < .9 && dist < 60) {
-      if (g.auto) { if (this.rest <= 0) { this.burst = .3 + R() * .5; this.rest = this.burst + .2 + R() * .35; } if (this.burst > 0) cmd.b |= B.fire; } else if (this.rest <= 0) { cmd.b |= B.fire; this.rest = g.rate + R() * .3; }
+      if (this.rest <= 0) { cmd.b |= B.fire; this.rest = g.rate + R() * .3; }
       if (g.scope && !this.leap) cmd.b |= B.aim;
     }
     // ---- not getting anywhere? Think again. And now and then a hop in a fight, where there is floor to land on
@@ -84,7 +85,7 @@ export class Brain {
     if (!foe || !this.visible) { this.wind = 0; return; } if (foe.p.blow > 0 && dist < KNIFE.reach + .4) { if (see(`${foe.id}:${foe.p.seq >> 4}`)) { cmd.b |= B.aim; this.wind = 0; return; } }
     if (this.wind > 0) { this.wind -= dt; if (this.wind > 0 || off > .6) { this.wind = Math.max(this.wind, .01); cmd.b |= B.fire; } else { this.wind = 0; this.rest = .5 + R(); } return; }
     if (this.seen < this.s.react || this.rest > 0 || !p.mags[0]) return;
-    if (dist < KNIFE.reach - .3 && Math.abs(foe.p.y - p.y) < 1.5) { cmd.b |= B.fire; this.rest = .45 + R() * .5 + this.s.react * .5; } else if (dist > 5 && dist < 24 && off < 2) { if (R() < dt * 1.3) { this.wind = KNIFE.hold + .1 + R() * .4; cmd.b |= B.fire; } }
+    if (dist < KNIFE.reach - .3 && Math.abs(foe.p.y - p.y) < 1.5) { cmd.b |= B.fire; this.rest = .45 + R() * .5 + this.s.react * .5; } else if (dist > 5 && dist < 24 && off < 2) { if (this.hurl || R() < dt * 1.3) { this.hurl = false; this.wind = KNIFE.hold + .1 + R() * .4; cmd.b |= B.fire; } }
   }
   /** Floor all the way, this far in this direction? */
   safe(p, w, mx, mz, far) { const l = Math.hypot(mx, mz) || 1; return w.clear(p.x, p.z, p.x + mx / l * far, p.z + mz / l * far, this.stood); }
@@ -95,12 +96,12 @@ export class Brain {
     if (l.how === GO.pad) { if (!p.fly) return l.off ? aim(p, l.x, l.z, true) : aim(p, l.pad.x, l.pad.z, true); return [0, 0]; }
     if (l.how === GO.drop) return aim(p, l.x, l.z, true);
     if (!l.off && l.how === GO.dash && p.dashWait > .3) { l.t = 0; return [0, 0]; }   // not before the dash is back
-    if (!l.off) cmd.b |= B.jump; if (p.y < l.y - 1 && p.vy < 0 && canDash(p)) return this.rescue(p, w, cmd);
+    if (!l.off) cmd.b |= B.jump; if (l.how === GO.high && l.off && p.more && p.vy < .6) cmd.b |= B.jump; if (p.y < l.y - 1 && p.vy < 0 && canDash(p)) return this.rescue(p, w, cmd);
     if (l.how === GO.dash && !p.spent) { if (l.off && p.vy < 1.2) { cmd.b |= B.dash; return aim(p, l.x, l.z, false); } const k = Math.max(0, left - LUNGE) / (left || 1); return aim(p, p.x + (l.x - p.x) * k, p.z + (l.z - p.z) * k, true); }
     return aim(p, l.x, l.z, true);
   }
   /** Falling past everything: back to the nearest floor, with a dash if there is one left. */
-  rescue(p, w, cmd) { const k = w.spot(p.x, p.z, p.y); if (k < 0) return [0, 0]; const o = w.node[k], d = Math.hypot(o.x - p.x, o.z - p.z); if (canDash(p) && d > 1.5 && p.vy < 0) cmd.b |= B.dash; return aim(p, o.x, o.z, d < 1); }
+  rescue(p, w, cmd) { const k = w.spot(p.x, p.z, p.y); if (k < 0) return [0, 0]; const o = w.node[k], d = Math.hypot(o.x - p.x, o.z - p.z); if (p.vy < 0 && o.y > p.y - 1.2) { if (p.more) cmd.b |= B.jump; else if (canDash(p) && d > 1.5) cmd.b |= B.dash; } return aim(p, o.x, o.z, d < 1); }
   pad(p, game, kinds, far) { let best = null, d = far; game.pads.forEach((q) => { if (!q.up || !kinds.includes(q.kind)) return; const l = Math.hypot(q.x - p.x, q.z - p.z); if (l < d) { d = l; best = [q.x, q.z, q.y]; } }); return best; }
 }
 const STEPS = .05;

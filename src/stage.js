@@ -4,11 +4,11 @@ import { kit, join, model, painted } from './kit.js';
 import { World } from '../shared/world.js';
 
 const CHUNK = 20, SUN = new THREE.Vector3(-34, 40, 24), HAZE = '#5b7396', worlds = [];
-// The lit line round every roof tells you how high it is: low, middle, high
-const LINES = [[-99, '#3fd8ff'], [.8, '#ff6fae'], [4, '#ffc45e']], lineAt = (y) => new THREE.Color(LINES.findLast(([h]) => y >= h)[1]);
+// The lit line round every roof tells you how high it is: low, middle, high, top
+const LINES = [[-99, '#3fd8ff'], [.8, '#ff6fae'], [4, '#ffc45e'], [8, '#b9a2ff']], lineAt = (y) => new THREE.Color(LINES.findLast(([h]) => y >= h)[1]);
 export class Stage {
   constructor(renderer, scene) {
-    this.renderer = renderer; this.scene = scene; this.group = null; this.t = 0; const s = this.sun = new THREE.DirectionalLight('#ffdcb8', 3.2), c = s.shadow.camera; c.left = c.bottom = -33; c.right = c.top = 33; c.near = 1; c.far = 120; s.shadow.bias = -.0005; s.shadow.normalBias = .05; s.position.copy(SUN);
+    this.renderer = renderer; this.scene = scene; this.group = null; this.t = 0; const s = this.sun = new THREE.DirectionalLight('#ffdcb8', 3.2), c = s.shadow.camera; c.left = c.bottom = -38; c.right = c.top = 38; c.near = 1; c.far = 120; s.shadow.bias = -.0005; s.shadow.normalBias = .06; s.position.copy(SUN);
     this.sky = new THREE.HemisphereLight('#c4d6ff', '#6b6f8c', 1.5); scene.add(s, s.target, this.sky); scene.fog = new THREE.Fog(HAZE, 45, 330); scene.background = new THREE.Color(HAZE); this.dome = dusk(); scene.add(this.dome);
     const pm = new THREE.PMREMGenerator(renderer), sky = new THREE.Scene(); sky.add(dusk()); scene.environment = pm.fromScene(sky, .03, .1, 1000).texture; scene.environmentIntensity = .5; pm.dispose(); painted.shadowSide = THREE.DoubleSide;
   }
@@ -20,7 +20,7 @@ export class Stage {
     this.clear(); const world = this.world = worlds[index] ??= new World(index), G = this.group = new THREE.Group(); this.scene.add(G);
     const blocks = new Map(), lamps = [], lines = [], signs = [], one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), own = (m) => { m.userData.own = m.userData.paint = true; G.add(m); return m; };
     const sort = (p, m, block) => { for (const part of kit.models[p.m]) { if (part.name === 'Sign') signs.push({ part, m }); else if (part.name === 'Light' || part.name === 'Screen') lamps.push({ part, m }); else if (part.name === 'Edge') lines.push({ part, m, color: lineAt(p.edge ?? 9) }); else block.push({ part, m }); } };
-    for (const p of world.parts) { const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.q * Math.PI / 2), one), key = `${Math.floor((p.x + 30) / CHUNK)},${Math.floor((p.z + 30) / CHUNK)}`; if (!blocks.has(key)) blocks.set(key, []); sort(p, m, blocks.get(key)); }
+    for (const p of world.parts) { const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.q * Math.PI / 2), one.setScalar(p.k || 1)), key = `${Math.floor((p.x + 30) / CHUNK)},${Math.floor((p.z + 30) / CHUNK)}`; if (!blocks.has(key)) blocks.set(key, []); sort(p, m, blocks.get(key)); }
     for (const list of blocks.values()) { if (!list.length) continue; const m = new THREE.Mesh(join(list), painted); m.castShadow = m.receiveShadow = true; m.userData.own = true; G.add(m); }
     own(new THREE.Mesh(join(lines), new THREE.MeshBasicMaterial({ vertexColors: true }))); if (lamps.length) own(new THREE.Mesh(join(lamps), new THREE.MeshBasicMaterial({ vertexColors: true }))); if (signs.length) own(new THREE.Mesh(join(signs), new THREE.MeshBasicMaterial({ map: kit.signs })));
     this.city = own(skyline()); this.detail(this.level);

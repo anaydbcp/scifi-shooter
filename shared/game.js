@@ -1,14 +1,14 @@
 // The rules. A room on the server owns one Game, and so does the browser when you play offline.
-import { STEP, WEAPONS, W, KNIFE, B, F, MODES, HEADSHOT, HIGHEST_REWIND, OVER_TIME, SAFE_TIME, REGEN, BOT_NAMES, COLORS } from './config.js';
+import { STEP, WEAPONS, W, KNIFE, B, F, MODES, HEADSHOT, HIGHEST_REWIND, OVER_TIME, SAFE_TIME, REGEN, HP, BOT_NAMES, COLORS } from './config.js';
 import { MAPS } from './maps.js';
 import { World } from './world.js';
 import { fresh, copy, step, eye, stray, strike, cut, dice, facing } from './fighter.js';
 import { Brain } from './bots.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
-const PAD = { health: { back: 14, hp: 50 } }, FELL = -3, BLAME = 6000;   // a fall counts for whoever hit you in the last 6 s
+const PAD = { health: { back: 14, hp: 75 } }, FELL = -3, BLAME = 6000;   // a fall counts for whoever hit you in the last 6 s
 export class Game {
-  constructor({ mode = 'ffa', map = 0, knife = false, online = false, skill = 'normal', rnd = Math.random } = {}) { this.mode = MODES[mode]; this.knife = knife; this.online = online; this.skill = skill; this.rnd = rnd; this.now = 0; this.fighters = new Map(); this.nextId = this.nextBlade = 1; this.events = []; this.names = [...BOT_NAMES].sort(() => rnd() - .5); this.start(map); }
+  constructor({ mode = 'ffa', map = 0, online = false, skill = 'normal', rnd = Math.random } = {}) { this.mode = MODES[mode]; this.online = online; this.skill = skill; this.rnd = rnd; this.now = 0; this.fighters = new Map(); this.nextId = this.nextBlade = 1; this.events = []; this.names = [...BOT_NAMES].sort(() => rnd() - .5); this.start(map); }
 
   // ---- matches
   start(map) {
@@ -29,9 +29,7 @@ export class Game {
   leave(id) { const e = this.fighters.get(id); if (!e) return; this.fighters.delete(id); this.roster = true; if (this.mode.id === 'tdm') this.level(); this.balance(); }
   /** People have left one side short: move the newest of the bigger side over. */
   level() { for (;;) { const side = [0, 1].map((t) => this.humans().filter((e) => e.team === t)), big = side[0].length > side[1].length ? 0 : 1; if (side[big].length - side[1 - big].length < 2) return; const e = side[big].at(-1); e.team = 1 - big; this.spawn(e); this.roster = true; this.events.push(['swap', e.id]); } }
-  add(o) { const e = { id: this.nextId++, kills: 0, deaths: 0, score: 0, streak: 0, hp: 100, max: 100, alive: false, back: 0, safe: 0, hurtAt: -1e9, hist: [], budget: 30, heard: this.now, team: 0, color: 0, ...o, p: this.fit() }; this.fighters.set(e.id, e); this.roster = true; return e; }
-  /** A new body with what this match lets you carry. */
-  fit() { return this.knife ? fresh([W.knife]) : fresh(); }
+  add(o) { const e = { id: this.nextId++, kills: 0, deaths: 0, score: 0, streak: 0, hp: HP, max: HP, alive: false, back: 0, safe: 0, hurtAt: -1e9, hist: [], budget: 30, heard: this.now, team: 0, color: 0, ...o, p: fresh() }; this.fighters.set(e.id, e); this.roster = true; return e; }
   /** The colour fewest people wear. */
   paint() { const worn = COLORS.map(() => 0); for (const e of this.fighters.values()) worn[e.color]++; return worn.indexOf(Math.min(...worn)); }
   bot(team) { const R = this.rnd, used = new Set([...this.fighters.values()].map((e) => e.name)), name = this.names.find((n) => !used.has(n)) || `Bot ${this.nextId}`; const e = this.add({ name, team, bot: true, color: this.paint(), brain: new Brain(this.skill, R) }); this.spawn(e); return e; }
@@ -44,7 +42,7 @@ export class Game {
   spawn(e) {
     const w = this.world, R = this.rnd; let best = w.open[0], most = -1e9; const others = [...this.fighters.values()].filter((o) => o !== e && o.alive && this.foes(e, o)), pals = this.mode.id === 'ffa' ? [] : [...this.fighters.values()].filter((o) => o !== e && o.alive && !this.foes(e, o));
     for (let i = 0; i < 26; i++) { const c = w.open[(R() * w.open.length) | 0]; let d = 45; for (const o of others) { let q = Math.hypot(o.p.x - c[0], o.p.z - c[1]); if (q < 32 && i < 20 && w.sees([c[0], c[2] + 1.4, c[1]], [o.p.x, o.p.y + 1.4, o.p.z])) q -= 14; d = Math.min(d, q); } if (this.mode.id === 'tdm') d += (e.team ? 1 : -1) * c[1] * .35; if (pals.length) d -= Math.min(40, Math.min(...pals.map((o) => Math.hypot(o.p.x - c[0], o.p.z - c[1])))) * .3; if (Math.hypot(...c) < 8) d -= 10; if (d > most) { most = d; best = c; } }
-    const seq = e.p.seq; e.p = this.fit(); e.p.seq = seq; e.p.x = best[0]; e.p.y = best[2]; e.p.z = best[1]; e.p.ground = true; const mid = Math.atan2(-best[0], -best[1]), room = (a) => w.ray(best[0], best[2] + 1.5, best[1], Math.sin(a), 0, Math.cos(a), 12); e.p.yaw = [0, .5, -.5, 1, -1, 1.6, -1.6, 2.4, -2.4].map((o) => mid + o).find((a) => room(a) >= 9) ?? mid;   // towards the middle, but never into a wall
+    const seq = e.p.seq; e.p = fresh(); e.p.seq = seq; e.p.x = best[0]; e.p.y = best[2]; e.p.z = best[1]; e.p.ground = true; const mid = Math.atan2(-best[0], -best[1]), room = (a) => w.ray(best[0], best[2] + 1.5, best[1], Math.sin(a), 0, Math.cos(a), 12); e.p.yaw = [0, .5, -.5, 1, -1, 1.6, -1.6, 2.4, -2.4].map((o) => mid + o).find((a) => room(a) >= 9) ?? mid;   // towards the middle, but never into a wall
     e.alive = true; e.hp = e.max; e.safe = this.now + SAFE_TIME * 1000; e.hist = []; e.hurtAt = -1e9; e.by = new Map(); e.last = null; e.brain?.reset(); this.events.push(['spawn', e.id, r2(e.p.x), r2(e.p.y), r2(e.p.z), r2(e.p.yaw)]);
   }
 
@@ -98,7 +96,7 @@ export class Game {
   // ---- harm
   hurt(o, dmg, by, w, head = false, at = null) {
     if (!o.alive || this.phase === 'over' || o.safe > this.now) return; if (by?.bot) dmg *= w === W.knife ? (1 + by.brain.s.hurt) / 2 : by.brain.s.hurt; dmg = Math.max(1, Math.round(dmg)); const real = Math.min(o.hp, dmg); o.hp -= dmg; o.hurtAt = this.now; if (by && by !== o) { o.last = { by, at: this.now, w }; o.by.set(by.id, (o.by.get(by.id) || 0) + real); if (o.brain && !o.brain.visible && this.fighters.has(by.id)) { o.brain.last = [by.p.x, by.p.z]; o.brain.plan = Math.min(o.brain.plan, .1); } }
-    const c = at || [o.p.x, o.p.y + 1, o.p.z]; this.events.push(['hurt', o.id, by?.id || 0, dmg, head ? 1 : 0, r2(c[0]), r2(c[1]), r2(c[2])]); if (o.hp <= 0) this.kill(o, by, w, head);
+    const c = at || [o.p.x, o.p.y + 1, o.p.z]; this.events.push(['hurt', o.id, by?.id || 0, dmg, head ? 1 : 0, r2(c[0]), r2(c[1]), r2(c[2]), w]); if (o.hp <= 0) this.kill(o, by, w, head);
   }
   kill(o, by, w, head) {
     o.hp = 0; o.alive = false; o.deaths++; o.streak = 0; o.back = this.now + this.mode.respawn * 1000; o.p.vx = o.p.vz = 0; this.fresh = true; const good = by && by !== o && this.foes(by, o);
@@ -140,8 +138,8 @@ export class Game {
   // ---- telling
   who() { return [...this.fighters.values()].map((e) => [e.id, e.name, e.team, e.color, e.max, e.bot ? 1 : 0]); }
   board() { return { phase: this.phase, until: this.until, teams: this.teams, best: this.best, rows: this.ranked().map((e) => [e.id, e.kills, e.deaths, e.score]) }; }
-  rows() { const t = this.now; return [...this.fighters.values()].map((e) => { const p = e.p; return [e.id, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw % (Math.PI * 2)), r2(p.pitch), Math.ceil(e.hp), p.guns[p.slot], (e.alive ? F.alive : 0) | (p.ground ? F.ground : 0) | (t - (e.shot ?? -1e9) < 180 ? F.fire : 0) | (p.load > 0 || (this.knife && !p.mags[0]) ? F.reload : 0) | (p.cock > .18 ? F.cock : 0) | (p.guard > 0 ? F.guard : 0) | (p.stun > 0 ? F.stun : 0) | (p.aim ? F.aim : 0) | (p.dash > 0 ? F.dash : 0) | (e.safe > t ? F.safe : 0) | (e.cmd?.b & B.wave ? F.wave : 0)]; }); }
-  hello(id) { return { t: 'hi', id, mode: this.mode.id, knife: this.knife, map: this.map, n: this.now, who: this.who(), board: this.board(), pads: this.pads.map((p) => (p.up ? 1 : 0)) }; }
+  rows() { const t = this.now; return [...this.fighters.values()].map((e) => { const p = e.p; return [e.id, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw % (Math.PI * 2)), r2(p.pitch), Math.ceil(e.hp), p.guns[p.slot], (e.alive ? F.alive : 0) | (p.ground ? F.ground : 0) | (t - (e.shot ?? -1e9) < 180 ? F.fire : 0) | (p.load > 0 || (!p.mags[p.slot] && WEAPONS[p.guns[p.slot]].melee) ? F.reload : 0) | (p.cock > .18 ? F.cock : 0) | (p.guard > 0 ? F.guard : 0) | (p.stun > 0 ? F.stun : 0) | (p.aim ? F.aim : 0) | (p.dash > 0 ? F.dash : 0) | (e.safe > t ? F.safe : 0) | (e.cmd?.b & B.wave ? F.wave : 0)]; }); }
+  hello(id) { return { t: 'hi', id, mode: this.mode.id, map: this.map, n: this.now, who: this.who(), board: this.board(), pads: this.pads.map((p) => (p.up ? 1 : 0)) }; }
   /** The news of this tick: the same body for everybody, plus each person's own exact state. */
   news() { const body = JSON.stringify({ n: this.now, e: this.rows(), v: this.events }).slice(1); this.events = []; return (id) => { const e = this.fighters.get(id); return `{"t":"s","me":${e ? JSON.stringify({ ...copy(e.p), back: e.alive ? 0 : e.back }) : 'null'},${body}`; }; }
 }

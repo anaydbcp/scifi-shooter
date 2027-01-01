@@ -17,6 +17,8 @@ export class Effects {
   line(a, b, color = '#ffe9a8', wide = .022, pace = 260) { const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); if (d < 1.2) return; if (this.lines.length >= LINES) this.lines.shift(); this.lines.push({ a, d, u: [(b[0] - a[0]) / d, (b[1] - a[1]) / d, (b[2] - a[2]) / d], s: 0, color, wide, pace }); }
   spark(p, n = [0, 1, 0], tint = '#dfe7f0') { this.burst(4, ...p, 2.4, { vx: n[0] * 2, vy: n[1] * 2 + .6, vz: n[2] * 2, g: 9, len: .28, a: .05, b: .01, c: '#ffd76a' }); this.burst(2, ...p, .7, { vx: n[0], vy: n[1] + .4, vz: n[2], len: .45, a: .07, b: .16, c: tint, d: '#8e99a8' }); }
   blood(p, head, mine) { if (mine) this.burst(8, ...p, 5, { g: 6, vy: 1, len: .3, a: .05, b: .01, c: '#ffffff', d: head ? '#ffd23a' : '#ff7a3c' }); this.burst(head ? 9 : 5, ...p, 3, { g: 11, vy: 1, len: .35, a: .075, b: .015, c: head ? '#ffe14a' : '#ff7a3c' }); }
+  /** A ring of air under the second jump. */
+  hop(x, y, z) { for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; this.puff(x + Math.cos(a) * .25, y + .05, z + Math.sin(a) * .25, { vx: Math.cos(a) * 3.4, vz: Math.sin(a) * 3.4, vy: -.6, drag: 5, len: .32, a: .06, b: .012, c: '#eefaff', d: '#8fc4dc' }); } }
   /** Two blades meeting. */
   clash(p) { this.burst(16, ...p, 6, { g: 9, vy: 1, len: .34, a: .045, b: .008, c: '#ffffff', d: '#ffc04a' }); this.flash(p, null, .3); }
   /** Streaks left behind by a dash. v: which way it went. */

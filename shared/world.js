@@ -3,9 +3,9 @@
 import { MAPS, furnish } from './maps.js';
 import { BODY, MOVE, launch } from './config.js';
 
-const CELL = 3, NAV = .6, DROP = 7, NONE = -1e9;
+const CELL = 3, NAV = .6, DROP = 9, NONE = -1e9;
 /** The ways from one place to stand to the next. */
-export const GO = { walk: 0, drop: 1, jump: 2, dash: 3, pad: 4 };
+export const GO = { walk: 0, drop: 1, jump: 2, dash: 3, pad: 4, high: 5 };
 
 // Sixteen directions, and the eight neighbours of a cell
 const ROUND = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]), ROUND8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -41,6 +41,11 @@ export class World {
     if (p.y <= floor && p.vy <= 0) { p.y = floor; p.vy = 0; p.ground = true; }
     else if (p.ground && p.vy <= 0 && p.y - floor < BODY.step) { p.y = floor; p.vy = 0; }   // walking down a step
     else p.ground = false;
+  }
+  /** The height of an edge straight ahead that is too high to step on, at most reach above the feet, with room to stand on it. Or null. */
+  ledge(p, dx, dz, reach) {
+    const x = p.x + dx * (BODY.r + .3), z = p.z + dz * (BODY.r + .3), top = this.floor(x, z, p.y + reach, .12); if (top <= p.y + BODY.step || this.blocked(x, top, z, -.06)) return null;
+    for (const b of this.around(p.x, p.z)) if (b[1] >= p.y + BODY.h - .05 && b[1] < top + BODY.h && this.touches(b, p.x, p.z, BODY.r * .8)) return null; return top;
   }
   /** Is there space to stand here? */
   roomy(p) { return !this.blocked(p.x, p.y, p.z, -.07); }
@@ -78,7 +83,7 @@ export class World {
     // through the air, from the rims
     for (const a of node) if (a.rim && (a.i + a.j) % 2 === 0) for (const [c, b] of ROUND) {
       if (level(Math.round(a.i + c), Math.round(a.j + b), a.y) >= 0) continue; let done = 0;
-      for (let r = 2; r < 17 && !done; r++) { const I = Math.round(a.i + c * r), J = Math.round(a.j + b * r); if (I < 0 || J < 0 || I >= n || J >= n) break; for (const k of at[J * n + I]) { const o = node[k], up = o.y - a.y, d = Math.hypot(o.x - a.x, o.z - a.z); if (up > 1.25 || up < -DROP || !firm(o)) continue; const how = d < 5.6 && this.flight(a, o, false) ? GO.jump : d > 4.2 && up < 1.05 && this.flight(a, o, true) ? GO.dash : 0; if (how) { a.go.push([k, d / NAV + (how === GO.dash ? 7 : 3), how]); done = 1; } } }
+      for (let r = 2; r < 17 && !done; r++) { const I = Math.round(a.i + c * r), J = Math.round(a.j + b * r); if (I < 0 || J < 0 || I >= n || J >= n) break; for (const k of at[J * n + I]) { const o = node[k], up = o.y - a.y, d = Math.hypot(o.x - a.x, o.z - a.z); if (up > 2.45 || up < -DROP || !firm(o)) continue; const how = up < 1.25 && d < 5.6 && this.flight(a, o, GO.jump) ? GO.jump : d < 7.6 && this.flight(a, o, GO.high) ? GO.high : d > 4.2 && up < 1.05 && this.flight(a, o, GO.dash) ? GO.dash : 0; if (how) { a.go.push([k, d / NAV + (how === GO.dash ? 7 : how === GO.high ? 5 : 3), how]); done = 1; } } }
     }
     for (const l of this.lifts) { const k = this.thrown(l); if (k < 0) continue; const o = node[k], d = Math.hypot(o.x - l.x, o.z - l.z) / NAV; for (const a of node) if (Math.abs(a.y - l.y) <= BODY.step && Math.hypot(a.x - l.x, a.z - l.z) < l.r + 1.2) a.go.push([k, d + 4, GO.pad, l]); }
     // Keep what you can both get to and get back from, starting with the largest floor
@@ -90,14 +95,15 @@ export class World {
   }
   /** Would a body with its feet at this height stick into something? */
   blocked(x, y, z, more = 0) { for (const b of this.around(x, z)) if (b[4] > y + BODY.step && b[1] < y + BODY.h && this.touches(b, x, z, BODY.r + more)) return true; return false; }
-  /** Does a running jump from a end on o's floor? With a dash at its highest point, or without. Leaves room for a clumsy start. */
-  flight(a, o, dash) {
-    const d = Math.hypot(o.x - a.x, o.z - a.z), dx = (o.x - a.x) / d, dz = (o.z - a.z) / d, dt = 1 / 30; let s = -.35, y = a.y, was = y, v = MOVE.jump, left = 0, used = !dash; const hold = dash ? Math.max(0, d - LUNGE) : d;
+  /** Does a running jump from a end on o's floor? With a dash or a second jump at its highest point, or without. Leaves room for a clumsy start. */
+  flight(a, o, how) {
+    const dash = how === GO.dash; let twice = how === GO.high; const d = Math.hypot(o.x - a.x, o.z - a.z), dx = (o.x - a.x) / d, dz = (o.z - a.z) / d, dt = 1 / 30; let s = -.35, y = a.y, was = y, v = MOVE.jump, left = 0, used = !dash; const hold = dash ? Math.max(0, d - LUNGE) : d;
     for (let i = 0; i < 90; i++) {
+      if (twice && v <= 0) { twice = false; v = MOVE.again; }
       if (!used && v <= 0) { used = true; left = MOVE.dashTime; } const go = left > 0 ? MOVE.dash * Math.min(dt, left) : Math.min(MOVE.run * dt, Math.max(0, (used ? d : hold) - s)); if (left > 0) left -= dt; else { v -= (v > 0 ? MOVE.gravity : MOVE.fall) * dt; was = y; y += v * dt; }
       const n = Math.ceil(go / .25) || 1; for (let k = 0; k < n; k++) { const q = s + go / n; if (this.blocked(a.x + dx * q, y, a.z + dz * q, .04)) { if (used && dash) return false; break; } s = q; }
-      if (v <= 0 && left <= 0) { const f = this.floor(a.x + dx * s, a.z + dz * s, Math.max(was, y + BODY.step * .6), BODY.r * .6); if (y <= f) { if (Math.abs(f - o.y) > BODY.step) return false; for (let q = s; q < d; q += .3) if (Math.abs(this.floor(a.x + dx * q, a.z + dz * q, f + BODY.step, BODY.r * .6) - f) > BODY.step || this.blocked(a.x + dx * q, f, a.z + dz * q, .02)) return false; return true; } }
-      if (y < o.y - 1) return false;
+      if (v <= 0 && left <= 0 && !twice) { const f = this.floor(a.x + dx * s, a.z + dz * s, Math.max(was, y + BODY.step * .6), BODY.r * .6); if (y <= f) { if (Math.abs(f - o.y) > BODY.step) return false; for (let q = s; q < d; q += .3) if (Math.abs(this.floor(a.x + dx * q, a.z + dz * q, f + BODY.step, BODY.r * .6) - f) > BODY.step || this.blocked(a.x + dx * q, f, a.z + dz * q, .02)) return false; return true; } }
+      if (y < o.y - 1 && v <= 0 && !twice) return false;
     }
     return false;
   }
