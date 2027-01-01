@@ -3,7 +3,7 @@ import { RANKS } from './combo.js';
 import { MOVE, WEAPONS, TEAMS, MODES, COLORS } from '../shared/config.js';
 export const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const set = (el, k, v) => { const c = el._c ??= {}; if (c[k] === v) return; c[k] = v; if (k === 'html') el.innerHTML = v; else if (k === 'text') el.textContent = v; else if (k === 'hidden') el.hidden = v; else el.style.setProperty(k, v); };
-const el = {}; for (const id of ['hud', 'hurt', 'from', 'marker', 'target', 'style', 'pop', 'score', 'feed', 'news', 'life', 'slots', 'ammo', 'dead', 'board', 'end']) el[id] = document.getElementById(id);
+const el = {}; for (const id of ['hud', 'hurt', 'from', 'cut', 'marker', 'target', 'style', 'pop', 'score', 'feed', 'news', 'life', 'slots', 'ammo', 'dead', 'board', 'end']) el[id] = document.getElementById(id);
 /** Start an animation from its beginning. */
 const again = (d, k) => { d.classList.remove(k); void d.offsetWidth; d.classList.add(k); };
 const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
@@ -21,7 +21,7 @@ const name = (o) => `<b><i style="background:${o.color}"></i>${esc(o.name)}</b>`
 
 export const hud = {
   aim,
-  show(on) { el.hud.hidden = !on; if (!on) { el.feed.replaceChildren(); el.from.replaceChildren(); el.news.className = ''; el.marker.setAttribute('class', ''); el.target.className = el.pop.className = el.style.className = ''; } },
+  show(on) { el.hud.hidden = !on; if (!on) { el.feed.replaceChildren(); el.from.replaceChildren(); el.cut.className = ''; el.news.className = ''; el.marker.setAttribute('class', ''); el.target.className = el.pop.className = el.style.className = ''; } },
   /** The style panel: rank, how much of it is left, and what earned it. Returns nothing; called every frame. */
   style(c) {
     const on = c.on || c.lines.length > 0, r = RANKS[c.rank], [h, bar, ul] = el.style.children; if (el.style.on !== on) { el.style.on = on; el.style.classList.toggle('on', on); } if (!on) return;
@@ -54,8 +54,8 @@ export const hud = {
     const t = performance.now(), d = el.target, [u, i] = d.firstChild.children; if (id !== this.at || t - this.hitAt > 1300) { u.style.transition = 'none'; u.style.width = `${was * 100}%`; } this.at = id; this.hitAt = t;
     d.classList.remove('on'); void d.offsetWidth; d.classList.add('on'); u.style.transition = ''; i.style.width = u.style.width = `${left * 100}%`;
   },
-  /** where: gives the angle to whoever did it, asked again every frame so the mark stays true while you turn. hard: 0 to 1. key: who, so one person is one mark. */
-  hurt(where, hard = .4, key = 0) { el.life.classList.remove('hit'); void el.life.offsetWidth; el.life.classList.add('hit'); if (!where) return; for (const d of [...el.from.children]) if (d.key === key) d.remove(); while (el.from.children.length > 3) el.from.firstChild.remove(); const d = document.createElement('i'); Object.assign(d, { where, key }); d.style.setProperty('--arc', `${Math.round(26 + hard * 44)}deg`); el.from.append(d); this.turn(); setTimeout(() => d.remove(), 1400); },
+  /** where: gives the angle to whoever did it, asked again every frame so the mark stays true while you turn. hard: 0 to 1. key: who, so one person is one mark. side: for a knife, which way it went: a cut across the picture, and a mark only if you cannot see who it was. */
+  hurt(where, hard = .4, key = 0, side = -1) { const knife = side >= 0, a = knife && where?.(), last = knife ? 650 : 1400; if (knife) { el.cut.style.setProperty('--way', side ? -1 : 1); again(el.cut, 'on'); } el.life.classList.remove('hit'); void el.life.offsetWidth; el.life.classList.add('hit'); if (!where || (knife && a !== null && Math.cos(a) > .55)) return; for (const d of [...el.from.children]) if (d.key === key) d.remove(); while (el.from.children.length > 3) el.from.firstChild.remove(); const d = document.createElement('i'); Object.assign(d, { where, key }); d.style.animationDuration = `${last}ms`; d.style.setProperty('--arc', `${Math.round(26 + hard * 44)}deg`); el.from.append(d); this.turn(); setTimeout(() => d.remove(), last); },
   turn() { for (const d of el.from.children) { const a = d.where(); if (a !== null) d.style.rotate = `${a}rad`; } },
   dead(on, by = '', left = 0, word = 'DELETED') { set(el.dead, 'hidden', !on); if (on) set(el.dead, 'html', `<h2>${word}</h2><p>${esc(by)}</p><span>Back in <b></b></span>`), el.dead.querySelector('b').textContent = Math.max(0, Math.ceil(left / 1000)); },
   /** The end of a match, over the whole picture. Without an argument it goes away.

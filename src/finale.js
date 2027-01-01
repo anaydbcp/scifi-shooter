@@ -12,7 +12,8 @@ const ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k
 
 export class Finale {
   /** from: where the shot came from [x, y, z]. prey: who it hit, or whoever to look at when time ran out. pick(): who stands under the word, asked when it comes. end: 'win', 'lose' or 'draw'. kill: was there one? calm: less movement. */
-  constructor({ world, fx, from, prey, pick, end, kill, calm }) { Object.assign(this, { world, fx, from, prey, pick, hero: null, end, kill, calm, t: 0, part: 'kill', dust: 0, shake: calm ? 0 : 1, ...plan(kill) }); const a = Math.atan2(from[0] - prey.x, from[2] - prey.z); [this.turn, this.way] = this.open(prey, a, [.7, -.7, 1.2, -1.2, 1.8, -1.8, 2.6, 0], 3.2, [0, .6, 1.25]); }
+  constructor({ world, fx, from, prey, pick, end, kill, calm }) { Object.assign(this, { world, fx, from, prey, pick, hero: null, end, kill, calm, t: 0, part: 'kill', dust: 0, shake: calm ? 0 : 1, ...plan(kill) }); const a = Math.atan2(from[0] - prey.x, from[2] - prey.z); const near = kill && Math.hypot(from[0] - prey.x, from[2] - prey.z) < 4.5;   // whoever did it stands in the way: stay on the other side
+    [this.turn, this.way] = this.open(prey, a, near ? [1.3, -1.3, 1.7, -1.7, 2.1, -2.1] : [.7, -.7, 1.2, -1.2, 1.8, -1.8, 2.6, 0], 3.2, [0, .6, 1.25], near); }
   get rate() { return pace(this.t, this.word); }
   get done() { return this.part === 'board'; }
   /** On by so many seconds. Says which part starts now, if one does. */
@@ -20,8 +21,8 @@ export class Finale {
     this.t += dt; this.shake = Math.max(0, this.shake - dt * 2.2); const part = this.t < this.word ? 'kill' : this.t < this.board ? 'word' : 'board'; if (part === this.part) return ''; this.part = part;
     if (part === 'word') { const h = this.hero = this.pick(), y = this.world.floor(h.x, h.z, h.y + BODY.step); this.low = h.alive && y > -50 ? y : null; this.yaw = h.yaw; [this.front] = this.open(h, h.yaw, [.35, -.35, .8, -.8, 1.4, -1.4, 2.4, Math.PI], 3.6, [-.5, 0, .5]); this.up = undefined; if (!this.calm) this.shake = .8; } return part;
   }
-  /** Where to start circling somebody, and which way round, so that nothing gets in between. sweep: the angles it will pass. */
-  open(a, base, list, far, sweep) { const o = spot(a); let best = [base + list[0], 1], most = 0; for (const d of list) for (const way of d < 0 ? [-1, 1] : [1, -1]) { const r = Math.min(...sweep.map((e) => this.room(o.x, o.y + .9, o.z, base + d + way * e, .2, far))); if (r > most + .25) { most = r; best = [base + d, way]; } } return best; }
+  /** Where to start circling somebody, and which way round, so that nothing gets in between. sweep: the angles it will pass. away: only ever further from base. */
+  open(a, base, list, far, sweep, away = false) { const o = spot(a); let best = [base + list[0], 1], most = 0; for (const d of list) for (const way of (d < 0 ? [-1, 1] : [1, -1]).slice(0, away ? 1 : 2)) { const r = Math.min(...sweep.map((e) => this.room(o.x, o.y + .9, o.z, base + d + way * e, .2, far))); if (r > most + .25) { most = r; best = [base + d, way]; } } return best; }
   room(x, y, z, a, up, far) { const l = Math.hypot(1, up); return this.world.ray(x, y, z, Math.sin(a) / l, up / l, Math.cos(a) / l, far, null, false); }
   /** The winner stands on the floor, looks up from the gun and waves. */
   pose(a, wave, ground) { if (a !== this.hero || this.part === 'kill' || !a.alive) return; if (this.low !== null) a.y = this.low; a.yaw = this.yaw; a.pitch = 0; a.calm = true; a.flags |= ground; if (this.end !== 'lose' || !a.info.self) a.flags |= wave; }
