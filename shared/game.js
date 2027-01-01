@@ -8,11 +8,11 @@ import { Brain } from './bots.js';
 const r2 = (v) => Math.round(v * 100) / 100;
 const PAD = { health: { back: 14, hp: 75 } }, FELL = -3, BLAME = 6000;   // a fall counts for whoever hit you in the last 6 s
 export class Game {
-  constructor({ mode = 'ffa', map = 0, online = false, skill = 'normal', rnd = Math.random } = {}) { this.mode = MODES[mode]; this.online = online; this.skill = skill; this.rnd = rnd; this.now = 0; this.fighters = new Map(); this.nextId = this.nextBlade = 1; this.events = []; this.names = [...BOT_NAMES].sort(() => rnd() - .5); this.start(map); }
+  constructor({ mode = 'ffa', map = 0, online = false, skill = 'normal', rnd = Math.random } = {}) { this.mode = MODES[mode]; this.online = online; this.skill = skill; this.rnd = rnd; this.now = 0; this.fighters = new Map(); this.nextId = 1; this.events = []; this.names = [...BOT_NAMES].sort(() => rnd() - .5); this.start(map); }
 
   // ---- matches
   start(map) {
-    this.world = new World(map % MAPS.length); this.world.nav(); this.map = this.world.index; this.pads = this.world.pads.map((p) => ({ ...p, up: true, at: 0 })); this.phase = 'play'; this.until = this.mode.time ? this.now + this.mode.time * 1000 : 0; this.teams = [0, 0]; this.best = null; this.blades = []; this.events.push(['map', this.map]);
+    this.world = new World(map % MAPS.length); this.world.nav(); this.map = this.world.index; this.pads = this.world.pads.map((p) => ({ ...p, up: true, at: 0 })); this.phase = 'play'; this.until = this.mode.time ? this.now + this.mode.time * 1000 : 0; this.teams = [0, 0]; this.best = null; this.events.push(['map', this.map]);
     for (const e of this.fighters.values()) { e.kills = e.deaths = e.score = e.streak = 0; e.alive = false; } this.balance(); for (const e of this.fighters.values()) this.spawn(e);
     this.roster = this.fresh = true;
   }
@@ -57,7 +57,7 @@ export class Game {
   run(e, cmd, at) { e.cmd = cmd; if (cmd.b & (B.fire) && e.safe > this.now) e.safe = Math.min(e.safe, this.now + 100); step(e.p, cmd, this.world, (what, data) => { if (e.alive) this.did(e, what, data, at); }); }
 
   did(e, what, data, at) {
-    const p = e.p; if (what === 'swing') { e.side = e.side ? 0 : 1; this.events.push(['swing', e.id, e.side]); } else if (what === 'slash') this.slash(e, at); else if (what === 'throw') this.fling(e, at);
+    const p = e.p; if (what === 'swing') { e.side = e.side ? 0 : 1; this.events.push(['swing', e.id, e.side]); } else if (what === 'slash') this.slash(e, at);
     if (what === 'fire') {
       const g = WEAPONS[data.w], rnd = dice(e.id, p.seq), from = eye(p), d = facing(p.yaw, p.pitch);
       e.shot = this.now;
@@ -71,24 +71,12 @@ export class Game {
     const from = eye(e.p), d = facing(e.p.yaw, e.p.pitch); let who = null, near = 99; for (const q of this.fighters.values()) { if (q === e || !q.alive || !this.foes(e, q)) continue; const o = e.human ? this.back(q, at) : [q.p.x, q.p.y, q.p.z], s = cut(from, d, ...o); if (s >= 0 && s < near && this.world.sees(from, [o[0], o[1] + 1.2, o[2]])) { near = s; who = q; } }
     if (!who) return; const k = Math.max(.3, near - .3), to = [who.p.x, who.p.y + 1.2, who.p.z], l = Math.hypot(...to.map((v, i) => v - from[i])) || 1, point = to.map((v, i) => from[i] + (v - from[i]) / l * k);
     if (!this.guards(who, e.p.x, e.p.z)) return this.hurt(who, WEAPONS[W.knife].dmg, e, W.knife, false, point);
-    this.relieve(who); e.p.stun = KNIFE.stun; e.p.cock = e.p.blow = e.p.guard = 0; this.events.push(['clash', who.id, e.id, point.map(r2)]);
+    this.relieve(who); e.p.stun = KNIFE.stun; e.p.blow = e.p.guard = 0; this.events.push(['clash', who.id, e.id, point.map(r2)]);
   }
   /** Is q parrying what comes from there? */
   guards(q, x, z) { if (!(q.p.guard > 0)) return false; const a = Math.atan2(x - q.p.x, z - q.p.z) - q.p.yaw; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < KNIFE.front; }
   /** A parry that worked leaves you free to strike back, or to parry again. */
   relieve(q) { q.p.guard = .1; q.p.rest = q.p.cool = .1; }
-  fling(e, at) { const d = facing(e.p.yaw, e.p.pitch), b = { id: this.nextBlade++, e, p: eye(e.p), v: d.map((q) => q * KNIFE.speed), lag: e.human ? this.now - at : 0, t: 0 }; this.blades.push(b); this.events.push(['throw', b.id, e.id, b.p.map(r2), b.v.map(r2)]); }
-  /** Move every knife in the air. One that is parried turns round and belongs to whoever parried it. */
-  glide(dt) {
-    const out = {}; this.blades = this.blades.filter((b) => {
-      for (let i = 0; i < 3; i++) {
-        const h = dt / 3; b.t += h; b.v[1] -= KNIFE.gravity * h; const v = Math.hypot(...b.v), d = b.v.map((q) => q / v), far = v * h; let t = this.world.ray(...b.p, ...d, far), who = null, head = false; const wall = t < far;
-        for (const q of this.fighters.values()) { if (q === b.e || !q.alive || !this.foes(b.e, q)) continue; const s = strike(b.p, d, ...(b.lag ? this.back(q, this.now - b.lag) : [q.p.x, q.p.y, q.p.z]), out, KNIFE.fat); if (s >= 0 && s <= t) { t = s; who = q; head = out.head; } }
-        b.p = b.p.map((q, k) => q + d[k] * t);
-        if (who && this.guards(who, b.p[0] - d[0] * 3, b.p[2] - d[2] * 3)) { const e = b.e, from = eye(who.p), to = e.alive ? [e.p.x, e.p.y + 1.2, e.p.z] : from.map((q, k) => q - d[k] * 9), w = to.map((q, k) => q - from[k]), l = Math.hypot(...w) || 1; w[1] += .5 * KNIFE.gravity * (l / KNIFE.speed) ** 2; this.relieve(who); b.e = who; b.p = from; b.v = w.map((q) => q / l * KNIFE.speed); b.lag = 0; b.t = 0; this.events.push(['back', b.id, who.id, from.map(r2), b.v.map(r2)]); return true; }
-        if (who || wall || b.p[1] < this.world.map.deep || b.t > 4) { this.events.push(['stuck', b.id, b.p.map(r2), who?.id || 0]); if (who) this.hurt(who, head ? Math.max(who.max, KNIFE.thrown) : KNIFE.thrown, b.e, W.knife, head, b.p); return false; }
-      } return true; });
-  }
   /** Where somebody was at an earlier moment. */
   back(o, at) { const h = o.hist; for (let i = h.length - 1; i > 0; i--) if (h[i - 1][0] <= at) { const a = h[i - 1], b = h[i], k = Math.max(0, Math.min(1, (at - a[0]) / (b[0] - a[0] || 1))); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k]; } return h.length && h[0][0] > at ? h[0].slice(1) : [o.p.x, o.p.y, o.p.z]; }
   cast(e, o, d, far, at) { const t = this.world.ray(...o, ...d, far); const res = { t, who: null, head: false }, out = {}; for (const q of this.fighters.values()) { if (q === e || !q.alive || !this.foes(e, q)) continue; const s = strike(o, d, ...(e.human ? this.back(q, at) : [q.p.x, q.p.y, q.p.z]), out); if (s >= 0 && s < res.t) { res.t = s; res.who = q; res.head = out.head; } } return res; }
@@ -118,7 +106,6 @@ export class Game {
       e.hist.push([t, e.p.x, e.p.y, e.p.z]); if (e.hist.length > 14) e.hist.shift(); if (e.hp < e.max && t - e.hurtAt > REGEN.wait * 1000) e.hp = Math.min(e.max, e.hp + REGEN.rate * dt);
       if (e.p.y < this.world.map.deep) this.fall(e); else this.pick(e);
     }
-    if (this.blades.length && this.phase !== 'over') this.glide(dt);
     this.pads.forEach((q, i) => { if (!q.up && t > q.at) { q.up = true; this.events.push(['pad', i, 1]); } });
     this.referee();
     if (this.fresh || t - (this.told || 0) > 5000) { this.told = t; this.fresh = false; this.events.push(['board', this.board()]); } if (this.roster) { this.roster = false; this.events.push(['who', this.who()]); }
@@ -138,7 +125,7 @@ export class Game {
   // ---- telling
   who() { return [...this.fighters.values()].map((e) => [e.id, e.name, e.team, e.color, e.max, e.bot ? 1 : 0]); }
   board() { return { phase: this.phase, until: this.until, teams: this.teams, best: this.best, rows: this.ranked().map((e) => [e.id, e.kills, e.deaths, e.score]) }; }
-  rows() { const t = this.now; return [...this.fighters.values()].map((e) => { const p = e.p; return [e.id, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw % (Math.PI * 2)), r2(p.pitch), Math.ceil(e.hp), p.guns[p.slot], (e.alive ? F.alive : 0) | (p.ground ? F.ground : 0) | (t - (e.shot ?? -1e9) < 180 ? F.fire : 0) | (p.load > 0 || (!p.mags[p.slot] && WEAPONS[p.guns[p.slot]].melee) ? F.reload : 0) | (p.cock > .18 ? F.cock : 0) | (p.guard > 0 ? F.guard : 0) | (p.stun > 0 ? F.stun : 0) | (p.aim ? F.aim : 0) | (p.dash > 0 ? F.dash : 0) | (e.safe > t ? F.safe : 0) | (e.cmd?.b & B.wave ? F.wave : 0)]; }); }
+  rows() { const t = this.now; return [...this.fighters.values()].map((e) => { const p = e.p; return [e.id, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw % (Math.PI * 2)), r2(p.pitch), Math.ceil(e.hp), p.guns[p.slot], (e.alive ? F.alive : 0) | (p.ground ? F.ground : 0) | (t - (e.shot ?? -1e9) < 180 ? F.fire : 0) | (p.load > 0 ? F.reload : 0) | (p.guard > 0 ? F.guard : 0) | (p.stun > 0 ? F.stun : 0) | (p.aim ? F.aim : 0) | (p.dash > 0 ? F.dash : 0) | (e.safe > t ? F.safe : 0) | (e.cmd?.b & B.wave ? F.wave : 0)]; }); }
   hello(id) { return { t: 'hi', id, mode: this.mode.id, map: this.map, n: this.now, who: this.who(), board: this.board(), pads: this.pads.map((p) => (p.up ? 1 : 0)) }; }
   /** The news of this tick: the same body for everybody, plus each person's own exact state. */
   news() { const body = JSON.stringify({ n: this.now, e: this.rows(), v: this.events }).slice(1); this.events = []; return (id) => { const e = this.fighters.get(id); return `{"t":"s","me":${e ? JSON.stringify({ ...copy(e.p), back: e.alive ? 0 : e.back }) : 'null'},${body}`; }; }

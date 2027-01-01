@@ -6,7 +6,7 @@ import { kit, model } from './kit.js';
 import { GUNS } from './guns.js';
 import { Grip, Streak } from './knife.js';
 import { rig, facing, reach, face, fresh, path, dark, paint } from './actors.js';
-import { WEAPONS, COLORS, TEAMS, MOVE, READY, KNIFE } from '../shared/config.js';
+import { WEAPONS, COLORS, TEAMS, MOVE, READY } from '../shared/config.js';
 
 const V = THREE.Vector3, at = (r, u, f) => new V(-r, u, f), X = new V(1, 0, 0), Y = new V(0, 1, 0), Z = new V(0, 0, 1), clamp01 = (x) => Math.max(0, Math.min(1, x)), smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); }, bump = (x, a, b) => (x <= a || x >= b ? 0 : Math.sin((x - a) / (b - a) * Math.PI)), part = (x, a, b) => smooth((x - a) / (b - a));
 // gun: where the right palm is. aim: the same while aiming. R, L: the shoulders, a little further forward than real ones so both hands reach.
@@ -37,7 +37,7 @@ export class Hands {
   swap(slot) { if (slot !== this.slot) { this.hold(slot); this.draw = 0; this.kick = 0; this.shot = 9; } }
   fire() { this.kick = 1; this.shot = 0; this.flash.visible = true; this.flashT = .045; this.flash.rotation.z = Math.random() * 6; }
   dash() { this.rush = 1; }
-  /** One thing the knife does: 'slash', 'parry', 'throw' or 'clash'. */
+  /** One thing the knife does: 'slash', 'parry' or 'clash'. */
   act(what) { if (what === 'slash') { this.side = this.side ? 0 : 1; what += this.side; this.streak.go(this.side, [0, -.16, -.06]); } this.grip.go(what); this.jolt = what === 'clash' ? 1 : 0; }
   look(dx, dy) { this.sway[0] = Math.max(-.016, Math.min(.016, this.sway[0] + dx * .08)); this.sway[1] = Math.max(-.013, Math.min(.013, this.sway[1] + dy * .08)); }
 
@@ -75,11 +75,10 @@ export class Hands {
   }
   /** The right hand swings the knife, the left one is held ready. pos, e: how far walking and turning push them. */
   knife(dt, p, pos, e, H) {
-    const R = this.R, b = this.b, away = p.mags[p.slot] < 1, k = this.grip.update(dt, { cock: p.cock > .18, away, stun: p.stun > 0 }), W = new THREE.Quaternion().setFromEuler(e), to = k.p.clone().applyQuaternion(W).add(pos), q = W.clone().multiply(k.q), gun = this.guns[this.slot]; this.streak.update(dt); this.jolt = Math.max(0, (this.jolt || 0) - dt * 6); to.z -= this.jolt * this.jolt * .07;
-    if (p.cock >= KNIFE.hold) to.y += Math.sin(this.breath * 26) * .0016;   // ready to fly
+    const R = this.R, b = this.b, k = this.grip.update(dt, { stun: p.stun > 0 }), W = new THREE.Quaternion().setFromEuler(e), to = k.p.clone().applyQuaternion(W).add(pos), q = W.clone().multiply(k.q), gun = this.guns[this.slot]; this.streak.update(dt); this.jolt = Math.max(0, (this.jolt || 0) - dt * 6); to.z -= this.jolt * this.jolt * .07;
     for (const [o, r] of this.still) o.quaternion.copy(r);
     const arm = (s, palm, face0, from, hint) => { const u = b['upperarm_' + s], w = R.hand[s].grip.clone().applyQuaternion(face0).negate().add(palm); u.position.copy(from); const d = w.clone().sub(from), l = d.length(); if (l > .5) u.position.addScaledVector(d, (l - .5) / l); fresh(u); fresh(b['lowerarm_' + s]); fresh(b['hand_' + s]); reach(u, b['lowerarm_' + s], b['hand_' + s], w, hint, 1); face(b['hand_' + s], face0); };
-    arm('r', to, q.clone().multiply(R.fist), H.R, at(.5, -1, -.25)); gun.visible = !away; gun.position.copy(to); gun.quaternion.copy(q);
+    arm('r', to, q.clone().multiply(R.fist), H.R, at(.5, -1, -.25)); gun.position.copy(to); gun.quaternion.copy(q);
     const busy = Math.max(0, k.p.x) * .5, lp = at(-.21 - busy * .2, -.215 - busy * .25, .42 - busy * .3).add(pos); arm('l', lp, W.clone().multiply(facing('ready', 'l', [-.55, .55, .6], [-.55, -.5, .3])), H.L, at(-.55, -1, -.2)); this.muzzle = to;
   }
   // ---- light from the same side as outside, or only the room's lamps

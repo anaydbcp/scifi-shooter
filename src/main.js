@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import './style.css';
 import { STEP, INTERP_MS, WEAPONS, W, B, F, BODY, MODES, TEAMS, COLORS, KNIFE } from '../shared/config.js';
 import { fresh, copy, step, gun, spread, eye, stray, strike, cut, dice, facing } from '../shared/fighter.js';
-import { load, model } from './kit.js';
-import { Blades, Streak } from './knife.js';
+import { load } from './kit.js';
+import { Streak } from './knife.js';
 import { Hands } from './hands.js';
 import { Stage } from './stage.js';
 import { Actor } from './actors.js';
@@ -19,7 +19,7 @@ import { sound, wake, listen } from './audio.js';
 const FOV = 74;   // one view for everyone
 const canvas = $('#view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, .05, 650); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;   // every other frame is plenty
  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-const stage = new Stage(renderer, scene), fx = new Effects(scene), hands = new Hands(), blades = new Blades(scene, () => model('Knife')), streaks = Array.from({ length: 5 }, () => new Streak(scene)); hands.scene.environment = scene.environment; hands.scene.environmentIntensity = .5;
+const stage = new Stage(renderer, scene), fx = new Effects(scene), hands = new Hands(), streaks = Array.from({ length: 5 }, () => new Streak(scene)); hands.scene.environment = scene.environment; hands.scene.environmentIntensity = .5;
 const S = { at: 'load', link: null, mode: 'ffa', code: '', me: 0, who: new Map(), actors: new Map(), board: null, world: null, p: null, was: null, pending: [], out: [], seq: 0, owed: 0, off: null, err: [0, 0, 0], hp: 100, max: 100, alive: false, back: 0, killer: '', paused: false, now: 0, fov: FOV, tilt: 0, lean: 0, rush: 0, fell: false, streak: 0, lastKill: 0, counted: false, phase: '', scoped: false, tick: 99 };
 let doll = null;
 // The dead crumble into embers
@@ -39,10 +39,10 @@ function enter(m) {
   if (m.code) { try { history.replaceState(null, '', `?room=${m.code}`); } catch { /* fine */ } } hud.news(m.code ? `Room ${m.code}. Press Esc to copy the invite link.` : MODES[m.mode].name); if (!input.locked && !input.touch) grab();
 }
 function leave() {
-  S.link?.close(); S.link = null; for (const a of S.actors.values()) a.remove(); S.actors.clear(); S.p = null; fx.clear(); blades.clear(); input.live = false; calm(); hud.show(false); hud.board(false); $('#touch').hidden = true; pause(false); S.paused = false; if (document.pointerLockElement) document.exitPointerLock(); if (location.search) history.replaceState(null, '', location.pathname); S.at = 'menu'; sound.low(false); sound.ambience(false); sound.music(true); setMap(0); dress(); menu('');
+  S.link?.close(); S.link = null; for (const a of S.actors.values()) a.remove(); S.actors.clear(); S.p = null; fx.clear(); input.live = false; calm(); hud.show(false); hud.board(false); $('#touch').hidden = true; pause(false); S.paused = false; if (document.pointerLockElement) document.exitPointerLock(); if (location.search) history.replaceState(null, '', location.pathname); S.at = 'menu'; sound.low(false); sound.ambience(false); sound.music(true); setMap(0); dress(); menu('');
 }
 function hold(on) { if (S.at !== 'play') return; S.paused = on; if (S.link && !S.link.online) S.link.paused = on; pause(on, { code: S.code, online: S.link?.online }); calm(); if (on) { sound.open(); if (document.pointerLockElement) document.exitPointerLock(); } else { sound.close(); grab(); } }
-function setMap(i) { if (S.world) { stage.pads.forEach((_, k) => stage.pad(k, true)); } else Actor.world = S.world = stage.build(i); fx.clear(); blades.clear(); }
+function setMap(i) { if (S.world) { stage.pads.forEach((_, k) => stage.pad(k, true)); } else Actor.world = S.world = stage.build(i); fx.clear(); }
 
 // ---- the figure on the front page, high up with the sun behind
 const DOLL = { x: -.4, y: 5, z: 10.6, yaw: 2.28 };
@@ -70,9 +70,6 @@ function event(e) {
   else if (k === 'hurt') { const [, , by, dmg, head, x, y, z] = e; a?.hurt(by === S.me && id !== S.me); if (e[8] === W.knife) sound.cut([x, y, z]); if (id !== S.me) fx.blood([x, y, z], head, by === S.me); if (id === S.me) { const o = S.actors.get(by); const hard = Math.min(1, dmg / 60); sound.hurt(hard); const at = o && by !== S.me ? [o.x, o.z] : null; hud.hurt(at && (() => S.p && -(Math.atan2(at[0] - S.p.x, at[1] - S.p.z) - input.yaw)), hard); fx.shake = Math.min(1, fx.shake + .12 + hard * .18); S.roll = (Math.random() < .5 ? -1 : 1) * (.02 + hard * .035); } else if (by === S.me) { sound.hit(head); hud.hit(head, false, dmg); } }
   else if (k === 'swing') { if (id === S.me || !a) return; a.act('slash' + e[2]); sound.slash([a.x, a.y + 1.3, a.z]); streak(a, e[2]); }
   else if (k === 'clash') { const at = e[3], o = S.actors.get(e[2]); fx.clash(at); sound.clash(at); if (id === S.me) { hands.act('clash'); hud.news('Parried'); } else a?.act('clash'); if (id === S.me || e[2] === S.me) fx.shake = Math.min(1, fx.shake + .4); else o?.act('stun'); }
-  else if (k === 'throw') { const [, n, by, p, v] = e, o = S.actors.get(by); if (by === S.me && blades.claim(n)) return; blades.add(n, p, v); if (by !== S.me) { o?.act('throw'); sound.throw(p); } }
-  else if (k === 'back') { const [, n, by, p, v] = e; blades.back(n, p, v); fx.clash(p); sound.clash(p); if (by === S.me) { hands.act('clash'); hud.news('Parried'); } else S.actors.get(by)?.act('clash'); }
-  else if (k === 'stuck') { const [, n, p, hit] = e; blades.stop(n, p, !hit); if (!hit && p[1] > S.world.map.deep + 1) { sound.stick(p); fx.spark(p); } }
   else if (k === 'kill') killed(e, a, who);
   else if (k === 'spawn') { a?.snap(...e.slice(2)); a?.rise(); if (id === S.me) { S.alive = true; S.p = null; S.err = [0, 0, 0]; S.pending = []; S.out = []; input.yaw = e[5]; input.pitch = 0; S.streak = 0; sound.respawn(); } }
   else if (k === 'pad') stage.pad(id, !!e[2]); else if (k === 'got') { if (id === S.me) sound.take(); }
@@ -98,14 +95,13 @@ function mine(what, data) {
   } else if (what === 'swing') { hands.act('slash'); sound.slash(); S.urgent = true; }
   else if (what === 'slash') { S.urgent = true; const from = eye(p), d = facing(p.yaw, p.pitch); if (!within(from, d)) { const t = S.world.ray(...from, ...d, KNIFE.reach); if (t < KNIFE.reach) { const at = from.map((q, i) => q + d[i] * t); fx.spark(at); sound.impact(at); } } }
   else if (what === 'parry') { hands.act('parry'); sound.parry(); S.urgent = true; }
-  else if (what === 'throw') { hands.act('throw'); sound.throw(); S.urgent = true; const d = facing(p.yaw, p.pitch), f = eye(p); blades.add('mine', f, d.map((q) => q * KNIFE.speed)); }
-  else if (what === 'ready') sound.draw('knife'); else if (what === 'reload') { if (!gun(p).melee) sound.reload(gun(p).id); } else if (what === 'draw') sound.draw(gun(p).id); else if (what === 'jump') sound.jump(); else if (what === 'again') { sound.again(); fx.hop(p.x, p.y, p.z); hands.land = Math.max(hands.land, .7); S.rush = Math.max(S.rush || 0, .35); } else if (what === 'vault') { sound.vault(); hands.climb = 1; S.lean = (Math.random() < .5 ? -1 : 1) * .03; } else if (what === 'dash') { sound.dash(); hands.dash?.(); S.rush = 1; fx.dash(p.x, p.y, p.z, [p.vx, p.vz]); const side = (p.vx * -Math.cos(p.yaw) + p.vz * Math.sin(p.yaw)) / Math.hypot(p.vx, p.vz); S.lean = side * .045; }
+  else if (what === 'reload') { if (!gun(p).melee) sound.reload(gun(p).id); } else if (what === 'draw') sound.draw(gun(p).id); else if (what === 'jump') sound.jump(); else if (what === 'again') { sound.again(); fx.hop(p.x, p.y, p.z); hands.land = Math.max(hands.land, .7); S.rush = Math.max(S.rush || 0, .35); } else if (what === 'vault') { sound.vault(); hands.climb = 1; S.lean = (Math.random() < .5 ? -1 : 1) * .03; } else if (what === 'dash') { sound.dash(); hands.dash?.(); S.rush = 1; fx.dash(p.x, p.y, p.z, [p.vx, p.vz]); const side = (p.vx * -Math.cos(p.yaw) + p.vz * Math.sin(p.yaw)) / Math.hypot(p.vx, p.vz); S.lean = side * .045; }
   else if (what === 'lift') { sound.lift(); S.rush = .8; } else if (what === 'land') { sound.land(data < -11); S.dip = Math.min(.09, -data * .006); hands.land = 1; }
 }
 /** First thing along a line, as things look on this screen. */
 function aimed(o, d) { let t = S.world.ray(...o, ...d, 220); const out = {}; aimed.who = null; for (const a of S.actors.values()) { if (a.info.self || !a.alive || a.info.pal) continue; const s = strike(o, d, a.x, a.y, a.z, out); if (s >= 0 && s < t) { t = s; aimed.who = a; } } return t; }
 /** Another weapon in hand: what the touch buttons say, and how a knife works the first time you draw it. */
-function holding(g) { S.holds = g.id; knife(!!g.melee); for (const [k, t] of [['fire', g.melee ? 'Slash' : 'Fire'], ['aim', g.melee ? 'Parry' : 'Aim']]) $(`#touch [data-b=${k}]`).textContent = t; if (g.melee && !S.told) { S.told = true; hud.news(input.touch ? 'Hold Slash to throw the knife' : 'Click to slash, hold to throw, right click to parry'); } }
+function holding(g) { S.holds = g.id; knife(!!g.melee); for (const [k, t] of [['fire', g.melee ? 'Slash' : 'Fire'], ['aim', g.melee ? 'Parry' : 'Aim']]) $(`#touch [data-b=${k}]`).textContent = t; if (g.melee && !S.told) { S.told = true; hud.news(input.touch ? 'Parry stops a slash' : 'Click to slash, right click to parry'); } }
 /** Whoever a slash would reach right now. */
 function within(o, d) { let near = 99, who = null; for (const a of S.actors.values()) { if (a.info.self || !a.alive || a.info.pal) continue; const s = cut(o, d, a.x, a.y, a.z); if (s >= 0 && s < near) { near = s; who = a; } } return who; }
 function command() {
@@ -140,11 +136,11 @@ function playing(dt, ms) {
     S.dip = Math.max(0, (S.dip || 0) * Math.exp(-dt * 16) - dt * .05); const shake = fx.shake * fx.shake * .1, n = performance.now(); cam.rotateX(Math.sin(n * .071) * shake); cam.rotateY(Math.sin(n * .083) * shake); cam.rotateZ(Math.sin(n * .067) * shake * .7); const fov = S.alive && p.aim ? Math.min(g.zoom, FOV) : FOV + (S.alive ? S.rush * 11 : 0); S.fov += (fov - S.fov) * Math.min(1, dt * 26); cam.fov = S.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); input.scale = S.alive && p.aim ? Math.tan(Math.min(S.fov, FOV) * Math.PI / 360) / Math.tan(FOV * Math.PI / 360) : 1; listen([cam.position.x, cam.position.y, cam.position.z], input.yaw);
   }
   const then = S.now - INTERP_MS; for (const a of S.actors.values()) { const self = a.info.self; if (!self) { if (a.alive) a.sample(then, dt); const d = Math.hypot(a.x - pos[0], a.z - pos[2]); a.tagged = a.info.pal || (d < 14 && a.alive && S.world.sees([cam.position.x, cam.position.y, cam.position.z], [a.x, a.y + 1.5, a.z])); const load = a.flags & F.reload; if (load && !a.loading && a.alive && a.weapon !== W.knife) sound.reload(WEAPONS[a.weapon]?.id, [a.x, a.y + 1.2, a.z]); a.loading = load; const dash = a.flags & F.dash; if (dash && !a.dashed) { sound.dash([a.x, a.y + 1, a.z]); fx.dash(a.x, a.y, a.z, [a.vx || Math.sin(a.yaw), a.vz || Math.cos(a.yaw)]); } a.dashed = dash; } a.update(dt, !self || !S.alive); if (a.alive && a.flags & F.ground && a.speed > 1.5) { a.stepD += a.speed * dt; if (a.stepD > 2.5) { a.stepD = 0; sound.step(self ? null : [a.x, a.y, a.z], a.speed > 6); } } }
-  stage.update(dt, { x: pos[0], z: pos[2] }); fx.update(dt, S.world, cam); for (const s of streaks) s.update(dt); blades.update(dt, S.world, (p) => Math.hypot(p[0] - cam.position.x, p[1] - cam.position.y, p[2] - cam.position.z) > 3 && fx.puff(...p, { len: .22, a: .035, b: .005, c: '#e6f6ff', d: '#9ec8dc' }));
+  stage.update(dt, { x: pos[0], z: pos[2] }); fx.update(dt, S.world, cam); for (const s of streaks) s.update(dt);
   S.arms = S.alive && !!p && !scope && !!hands.b; if (S.arms) { const turned = Math.atan2(Math.sin(input.yaw - (S.lookY ?? input.yaw)), Math.cos(input.yaw - (S.lookY ?? input.yaw))); hands.look(turned, (S.lookP ?? input.pitch) - input.pitch); hands.update(dt, p, me?.speed || 0, input.yaw, SUN, S.world.ray(cam.position.x, cam.position.y, cam.position.z, SUN.x, SUN.y, SUN.z, 60, null, false) >= 60); } S.lookY = input.yaw; S.lookP = input.pitch;
   // ---- what is flat on the screen
   const over = S.phase === 'over', left = S.board?.until ? Math.ceil((S.board.until - S.now) / 1000) : 99; if (!over && left <= 10 && left > 0 && left !== S.tick) sound.warn(); S.tick = left; sound.low(S.alive && !over && S.hp > 0 && S.hp < S.max * .35);
-  if (p) { const px = Math.tan(spread(p)) / Math.tan(cam.fov * Math.PI / 360) * innerHeight / 2, d = facing(input.yaw, input.pitch); if (S.alive) { if (g.melee && p.cock < KNIFE.hold) aimed.who = within(eye(p), d); else aimed(eye(p), d); } hud.aim({ hold: p.cock / KNIFE.hold, id: g.id, gap: px, scope, aim: !!p.aim, hide: !S.alive || over || S.paused, target: S.alive && !!aimed.who, cool: 1 - p.cool / g.rate, load: p.load > 0 ? 1 - p.load / g.reload : g.melee && p.lost > 0 ? 1 - p.lost / g.reload : p.stun > 0 ? 1 - p.stun / KNIFE.stun : 0 }); hud.life(S.hp, S.max); hud.arms(p); } hud.turn();
+  if (p) { const px = Math.tan(spread(p)) / Math.tan(cam.fov * Math.PI / 360) * innerHeight / 2, d = facing(input.yaw, input.pitch); if (S.alive) { if (g.melee) aimed.who = within(eye(p), d); else aimed(eye(p), d); } hud.aim({  id: g.id, gap: px, scope, aim: !!p.aim, hide: !S.alive || over || S.paused, target: S.alive && !!aimed.who, cool: 1 - p.cool / g.rate, load: p.load > 0 ? 1 - p.load / g.reload : p.stun > 0 ? 1 - p.stun / KNIFE.stun : 0 }); hud.life(S.hp, S.max); hud.arms(p); } hud.turn();
   hud.score(S.mode, S.board, S.me, S.now); hud.dead(!S.alive && !over && !!p, S.killer, S.back - S.now); hud.board(input.board || over, { mode: S.mode, board: S.board, who: S.who, me: S.me, now: S.now, code: S.code });
 }
 
@@ -153,4 +149,4 @@ function playing(dt, ms) {
   setup(canvas); quality(); const bar = $('#load i'); try { await Promise.all([load((k) => { bar.style.width = `${k * 100}%`; }), document.fonts.load('700 32px Saira').catch(() => { })]); } catch (e) { console.error(e); $('#load p').textContent = 'The models didn\'t load. Check your connection and reload the page.'; return; }
   setMap(0); S.at = 'menu'; dress(); const room = new URLSearchParams(location.search).get('room')?.toUpperCase(); if (room && /^[FT][A-Z0-9]{4}$/.test(room)) invited(room); else menu(); $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 450); requestAnimationFrame(frame);
 })();
-if (import.meta.env.DEV) window.toon = { S, input, cam, scene, renderer, stage, fx, hands, blades, hold, play, leave };
+if (import.meta.env.DEV) window.toon = { S, input, cam, scene, renderer, stage, fx, hands, hold, play, leave };

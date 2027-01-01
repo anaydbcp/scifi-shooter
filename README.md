@@ -2,7 +2,7 @@
 
 A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, a pistol and a knife. Space jumps, and jumps again in the air; push towards a crate or an edge within reach to climb it; Shift dashes, on the ground or in the air. Falling off kills you.
 
-The knife slashes on a click, flies when you hold and let go, and parries on the right button. A parry stuns a slasher and sends a thrown knife back.
+The knife slashes on a click and parries on the right button. A parry that stops a slash stuns whoever made it.
 
 **Play:** https://anaydbcp.github.io/scifi-shooter/
 

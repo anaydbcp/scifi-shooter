@@ -1,5 +1,5 @@
 // Numbers both sides agree on. Change anything here that alters the simulation and bump VERSION.
-export const VERSION = 5;
+export const VERSION = 6;
 export const STEP = 1 / 60;          // one command covers this much time
 export const TICK_MS = 50;           // server tick
 export const INTERP_MS = 110;        // how far in the past other fighters are drawn
@@ -26,19 +26,19 @@ export const READY = { draw: .15, early: .12, settle: .2 };
 export const WEAPONS = [
   { id: 'sniper', name: 'Sniper', dmg: 82, rate: 1.25, mag: 5, reload: 2.5, spread: .045, bloom: 0, top: 0, near: 200, far: 300, least: 1, zoom: 17, scope: true, kick: .05 },
   { id: 'pistol', name: 'Pistol', dmg: 24, rate: .17, mag: 12, reload: 1.15, spread: .004, bloom: .005, top: .025, near: 22, far: 50, least: .55, zoom: 54, kick: .014 },
-  { id: 'knife', name: 'Knife', dmg: 50, rate: .42, mag: 1, reload: .85, /* until a thrown one is back */ spread: 0, bloom: 0, top: 0, near: 200, far: 300, least: 1, zoom: 74, melee: true, kick: 0 },
+  { id: 'knife', name: 'Knife', dmg: 50, rate: .42, mag: 1, spread: 0, bloom: 0, top: 0, near: 200, far: 300, least: 1, zoom: 74, melee: true, kick: 0 },
 ];
 export const W = Object.fromEntries(WEAPONS.map((w, i) => [w.id, i]));
 export const HEADSHOT = 1.6;
 // A slash lands blow seconds after the click, on anyone within reach metres and wide radians of where you look.
-// Holding for hold seconds readies a throw. guard: how long a parry protects, against what comes from within front radians;
+// guard: how long a parry protects, against what comes from within front radians;
 // rest: from one parry to the next; stun: what a parried attacker waits.
-export const KNIFE = { reach: 2.7, wide: .75, blow: .09, hold: .36, thrown: 75, speed: 42, gravity: 7, fat: .1, guard: .34, front: 1.25, rest: .85, stun: .8 };
+export const KNIFE = { reach: 2.7, wide: .75, blow: .09, guard: .34, front: 1.25, rest: .85, stun: .8 };
 
 // Buttons held down during one command
 export const B = { fire: 1, aim: 2, jump: 4, dash: 8, reload: 16, wave: 32 };
 // What other players see of a fighter
-export const F = { alive: 1, ground: 2, fire: 4, reload: 8, aim: 16, dash: 32, safe: 64, wave: 128, cock: 256, guard: 512, stun: 1024 };
+export const F = { alive: 1, ground: 2, fire: 4, reload: 8, aim: 16, dash: 32, safe: 64, wave: 128, guard: 256, stun: 512 };
 
 export const COLORS = ['#2f6fde', '#d8342c', '#8a49d6', '#3f9e3a', '#e35fa4', '#e2c52f', '#15968a', '#343b47'];
 export const TEAMS = [{ name: 'Blue', color: '#2f6fde' }, { name: 'Red', color: '#d8342c' }];

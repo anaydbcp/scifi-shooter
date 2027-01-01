@@ -22,7 +22,7 @@ export const hud = {
   life(hp, max) { const k = Math.max(0, hp / max); set(el.life.querySelector('i'), 'width', `${k * 100}%`); set(el.life.querySelector('u'), 'width', `${k * 100}%`); set(el.life.querySelector('b'), 'text', String(Math.max(0, Math.ceil(hp)))); el.life.classList.toggle('low', k < .35); set(el.hurt, '--low', k < .35 && hp > 0 ? (.95 - k).toFixed(2) : '0'); },
   arms(p) {
     const g = WEAPONS[p.guns[p.slot]], left = p.mags[p.slot], load = p.load > 0;
-    set(el.slots, 'html', p.guns.map((w, i) => `<div class="${i === p.slot ? 'on' : ''}${WEAPONS[w].melee && !p.mags[i] ? ' out' : ''}"><kbd>${i + 1}</kbd>${icon(WEAPONS[w].id)}</div>`).join(''));
+    set(el.slots, 'html', p.guns.map((w, i) => `<div class="${i === p.slot ? 'on' : ''}"><kbd>${i + 1}</kbd>${icon(WEAPONS[w].id)}</div>`).join(''));
     set(el.ammo, 'hidden', !!g.melee); set(el.ammo.querySelector('b'), 'text', String(left)); set(el.ammo.querySelector('span'), 'text', load ? 'Reloading' : `/ ${g.mag}`); el.ammo.classList.toggle('low', !load && left <= g.mag * .2); set(el.ammo, '--load', load ? (1 - p.load / g.reload).toFixed(3) : '0');
     set(el.life.querySelector('s'), 'width', `${Math.round((p.spent ? 0 : 1 - p.dashWait / MOVE.dashWait) * 50) * 2}%`);
   },
@@ -62,10 +62,10 @@ let was = '', lens = '';
 /** A thickness in whole screen pixels that can be centred on a screen n pixels wide: odd on odd, even on even. */
 const fit = (v, n) => { const t = Math.max(1, Math.round(v)); return (t ^ n) & 1 ? t + 1 : t; };
 
-/** o = { id, gap, scope, aim, hide, target, cool, load, hold }. hold: how far a throw is drawn back, 1 when ready */
+/** o = { id, gap, scope, aim, hide, target, cool, load } */
 function aim(o) {
   const k = devicePixelRatio || 1, W = Math.round(innerWidth * k), H = Math.round(innerHeight * k), on = !o.hide, glass = !!(on && o.scope), load = o.load > 0 ? Math.min(1, o.load) : 0, cool = Math.max(0, Math.min(1, o.cool ?? 1));
-  const key = [W, H, k, on, glass, o.id, Math.round(o.gap * k), !!o.aim, !!o.target, Math.round(cool * 50), Math.round(load * 90), Math.round((o.hold || 0) * 40)].join(); if (key === was) return; was = key;
+  const key = [W, H, k, on, glass, o.id, Math.round(o.gap * k), !!o.aim, !!o.target, Math.round(cool * 50), Math.round(load * 90)].join(); if (key === was) return; was = key;
   cross.hidden = !on; scope.hidden = !glass; if (!on) return; if (glass && lens !== `${W},${H},${k}`) { lens = `${W},${H},${k}`; drawScope(W, H, k); }
   const left = Math.round(innerWidth / 2 - BOX), top = Math.round(innerHeight / 2 - BOX), wide = innerWidth - left * 2, high = innerHeight - top * 2, w = Math.round(wide * k), h = Math.round(high * k); if (cross.width !== w || cross.height !== h) { cross.width = w; cross.height = h; } else g.clearRect(0, 0, w, h);
   Object.assign(cross.style, { width: `${wide}px`, height: `${high}px`, left: `${left}px`, top: `${top}px` });
@@ -77,9 +77,8 @@ function aim(o) {
 
   if (glass) { dot(2); if (load) ring(30, load, WARM); else if (cool < 1) ring(30, cool, LIGHT); }
   else if (o.id === 'knife') {
-    // A dot to slash by, a ring while the throw is drawn back, and a sight once it is ready
-    const ready = o.hold >= 1; dot(ready ? 2 : 4); if (load) ring(14, load, WARM); else if (o.hold > .4 && !ready) ring(14, o.hold, LIGHT);
-    if (ready) { const len = Math.round(8 * k), a = fit(2 * k, w), b = fit(2 * k, h), gx = Math.round(9 * k) + (w & 1) / 2, gy = Math.round(9 * k) + (h & 1) / 2; bar(-gx - len, -b / 2, len, b); bar(gx, -b / 2, len, b); bar(-a / 2, gy, a, len); }
+    // A dot to slash by, and a ring while you are stunned
+    dot(4); if (load) ring(14, load, WARM);
   } else if (o.id !== 'sniper') {
     const len = Math.round((o.aim ? 5 : 9) * k), a = fit(2 * k, w), b = fit(2 * k, h), gx = gap + (w & 1) / 2, gy = gap + (h & 1) / 2;
     if (load) ring(20, load, WARM); else { bar(-gx - len, -b / 2, len, b); bar(gx, -b / 2, len, b); bar(-a / 2, gy, a, len); if (!o.aim) bar(-a / 2, -gy - len, a, len); } dot(2);
