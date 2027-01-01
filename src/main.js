@@ -16,7 +16,7 @@ import { Effects } from './fx.js';
 import { Online, Offline } from './net.js';
 import { input, setup, read, calm, grab, knife } from './input.js';
 import { hud, $ } from './hud.js';
-import { menu, hideMenu, pause, invited, wire } from './menu.js';
+import { menu, hideMenu, pause, invited, gather, wire } from './menu.js';
 import { save } from './save.js';
 import { sound, wake, listen } from './audio.js';
 
@@ -44,16 +44,19 @@ addEventListener('resize', size);
 
 // ---- starting and leaving
 function play({ mode, online, room }) {
-  if (S.link) return; wake(); S.mode = mode; S.code = room || ''; const b = $('#menu .go'); if (b) { b.disabled = true; b.textContent = online ? 'Finding a match' : 'Starting'; } grab(); const hear = (m) => heard(m);
+  if (S.link) return; wake(); S.mode = mode; S.code = room || ''; const b = $('#menu .go'); if (b) { b.disabled = true; b.textContent = room ? 'Joining the room' : online ? 'Finding a match' : 'Starting'; } if (!room) grab(); const hear = (m) => heard(m);
   S.link = online ? new Online({ mode, room, hear, lost: (text) => { leave(); menu(text); } }) : new Offline({ mode, hear });
 }
 function enter(m) {
   hideMenu(); dropDoll(); sound.music(false); sound.ambience(true); Object.assign(S, { at: 'play', me: m.id, mode: m.mode, code: m.code, pending: [], out: [], seq: 0, owed: 0, off: null, p: null, board: m.board, phase: '', counted: false, streak: 0, paused: false, tick: 99 }); S.who.clear(); setMap(m.map); stage.skin([0, 0, 0], [0, 1, 0], 1); m.pads.forEach((u, i) => stage.pad(i, !!u)); people(m.who); input.live = true; calm(); hud.show(true); $('#touch').hidden = !input.touch; pause(false);
-  combo.best = 0; combo.reset(); big.jump(22, 1); hud.pop('FIGHT', MODES[m.mode].name.toUpperCase(), TINT.head, 1.5); if (m.code) { try { history.replaceState(null, '', `?room=${m.code}`); } catch { /* fine */ } } if (m.code) hud.news(`Room ${m.code}. Press Esc to copy the invite link.`); if (!input.locked && !input.touch) grab();
+  combo.best = 0; combo.reset(); big.jump(22, 1); hud.pop('FIGHT', MODES[m.mode].name.toUpperCase(), TINT.head, 1.5); if (m.code) { try { history.replaceState(null, '', `?room=${m.code}`); } catch { /* fine */ } } if (!input.locked && !input.touch) grab();
 }
-function leave() {
-  S.link?.close(); S.link = null; for (const a of S.actors.values()) a.remove(); S.actors.clear(); S.p = null; fx.clear(); input.live = false; calm(); hud.show(false); hud.board(false); $('#touch').hidden = true; pause(false); S.paused = false; if (document.pointerLockElement) document.exitPointerLock(); if (location.search) history.replaceState(null, '', location.pathname); S.at = 'menu'; sound.low(false); sound.ambience(false); sound.music(true); setMap(0); dress(); menu(''); big.jump(22, 3);
+/** Out of a match and back to the front page, or to the private room it was played in. */
+function out() {
+  for (const a of S.actors.values()) a.remove(); S.actors.clear(); S.p = null; fx.clear(); input.live = false; calm(); hud.show(false); hud.board(false); $('#touch').hidden = true; pause(false); S.paused = false; if (document.pointerLockElement) document.exitPointerLock(); S.at = 'menu'; sound.low(false); sound.ambience(false); sound.music(true); setMap(0); dress(); big.jump(22, 3);
 }
+function leave() { S.link?.close(); S.link = null; gather(null); out(); if (location.search) history.replaceState(null, '', location.pathname); menu(''); }
+function lobby(m) { if (S.at === 'play') out(); if (m.count && m.count !== S.count) sound.warn(); S.count = m.count; try { history.replaceState(null, '', `?room=${m.code}`); } catch { /* fine */ } gather(m); }
 function hold(on) { if (S.at !== 'play') return; S.paused = on; if (S.link && !S.link.online) S.link.paused = on; pause(on, { code: S.code, online: S.link?.online }); calm(); if (on) { sound.open(); if (document.pointerLockElement) document.exitPointerLock(); } else { sound.close(); grab(); } }
 function setMap(i) { if (S.world) { stage.pads.forEach((_, k) => stage.pad(k, true)); } else Actor.world = S.world = stage.build(i); fx.clear(); }
 
@@ -64,7 +67,7 @@ function dropDoll() { doll?.remove(); doll = null; }
 
 // ---- what the server says
 function heard(m) {
-  if (m.t === 'hi') return enter(m); if (m.t !== 's' || S.at !== 'play') return; const here = performance.now(), off = m.n - here; S.off = S.off === null || off > S.off || Math.abs(off - S.off) > 400 ? off : S.off + (off - S.off) * .02;
+  if (m.t === 'hi') return enter(m); if (m.t === 'lobby') return lobby(m); if (m.t !== 's' || S.at !== 'play') return; const here = performance.now(), off = m.n - here; S.off = S.off === null || off > S.off || Math.abs(off - S.off) > 400 ? off : S.off + (off - S.off) * .02;
   for (const e of m.v) event(e); const seen = new Set(); for (const r of m.e) { seen.add(r[0]); if (r[0] === S.me) { S.hp = r[6]; S.flags = r[8]; const a = !!(r[8] & F.alive); if (a !== S.alive) { S.alive = a; if (!a) { S.pending = []; S.out = []; } } } const a = S.actors.get(r[0]); if (!a) continue; if (r[0] === S.me) { a.hp = r[6]; if (a.alive !== S.alive) S.alive ? a.rise() : a.fall(); } else a.push(m.n, r); }
   for (const [id, a] of S.actors) if (!seen.has(id)) { a.remove(); S.actors.delete(id); } if (m.me) settle(m.me);
 }
@@ -136,7 +139,7 @@ canvas.addEventListener('click', () => { wake(); if (S.at === 'play' && !S.pause
 // Sound may only start after a click or a key
 for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { wake(); if (S.at === 'menu') sound.music(true); }, { once: true });
 document.addEventListener('pointerover', (e) => { if (e.target.closest?.('.sheet button') && e.target !== document._over) { document._over = e.target; sound.hover(); } });
-wire({ play, resume: () => hold(false), leave, quality });
+wire({ play, resume: () => hold(false), leave, quality, say: (m) => S.link?.send(m) });
 
 // ---- drawing
 const v3 = new THREE.Vector3(), SUN = stage.sun.position.clone().normalize(); let last = performance.now(), beat = false;
@@ -157,6 +160,7 @@ function playing(dt, ms) {
     else if (!S.fell) { if (me?.bodyAt) { pos[0] = me.bodyAt.x; pos[1] = Math.max(-6, me.bodyAt.y); pos[2] = me.bodyAt.z; } const k = Math.max(.3, S.world.ray(pos[0], pos[1] + 1.4, pos[2], -Math.sin(input.yaw) * .8, .6, -Math.cos(input.yaw) * .8, 4.2, null, false) - .3); cam.position.lerp(v3.set(pos[0] - Math.sin(input.yaw) * .8 * k, pos[1] + 1.4 + .6 * k, pos[2] - Math.cos(input.yaw) * .8 * k), Math.min(1, dt * 5)); cam.lookAt(pos[0], pos[1] + .5, pos[2]); S.high = undefined; }
     const near = Math.min(1, S.fov / FOV), shaken = fx.shake * fx.shake * .085 * near, n = performance.now(); cam.rotateX(Math.sin(n * .071) * shaken); cam.rotateY(Math.sin(n * .083) * shaken); cam.rotateZ(Math.sin(n * .067) * shaken * .7); const fov = S.alive && p.aim ? Math.min(g.zoom, FOV) : FOV + (S.alive ? S.rush * 11 : 0); S.fov += (fov - S.fov) * Math.min(1, dt * 26); cam.fov = S.fov + head.zoom.update(dt) * near; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); input.scale = S.alive && p.aim ? Math.tan(Math.min(S.fov, FOV) * Math.PI / 360) / Math.tan(FOV * Math.PI / 360) : 1; listen([cam.position.x, cam.position.y, cam.position.z], input.yaw);
   }
+  const click = input.locked || input.touch || S.paused || S.phase === 'over' || !S.alive; if (click !== $('#click').hidden) $('#click').hidden = click;
   if (!still && fit.frame(ms)) size(); cam.updateMatrixWorld(); eyes.look(); Actor.eye = eyes; const then = S.now - INTERP_MS; for (const a of S.actors.values()) { const self = a.info.self; if (!self) { if (a.alive) a.sample(then, dt); const d = Math.hypot(a.x - pos[0], a.z - pos[2]); a.tagged = a.info.pal || (d < 14 && a.alive && S.world.sees([cam.position.x, cam.position.y, cam.position.z], [a.x, a.y + 1.5, a.z])); const load = a.flags & F.reload; if (load && !a.loading && a.alive && a.weapon !== W.knife) sound.reload(WEAPONS[a.weapon]?.id, [a.x, a.y + 1.2, a.z]); a.loading = load; const dash = a.flags & F.dash; if (dash && !a.dashed) { sound.dash([a.x, a.y + 1, a.z]); fx.dash(a.x, a.y, a.z, [a.vx || Math.sin(a.yaw), a.vz || Math.cos(a.yaw)]); } a.dashed = dash; } a.update(dt, !self || !S.alive); if (self) { const foot = Math.floor(hands.step / Math.PI); if (foot !== S.foot && S.alive && p?.ground && a.speed > 1.5) sound.step(null, a.speed > 6); S.foot = foot; } else if (a.alive && a.flags & F.ground && a.speed > 1.5) { a.stepD += a.speed * dt; if (a.stepD > 2.5) { a.stepD = 0; sound.step([a.x, a.y, a.z], a.speed > 6); } } }
   stage.update(dt, { x: pos[0], z: pos[2] }); fx.update(dt, S.world, cam); for (const s of streaks) s.update(dt);
   S.arms = S.alive && !!p && !scope && !!hands.b; if (S.arms) { const turned = Math.atan2(Math.sin(input.yaw - (S.lookY ?? input.yaw)), Math.cos(input.yaw - (S.lookY ?? input.yaw))); hands.look(turned, (S.lookP ?? input.pitch) - input.pitch); hands.update(dt, p, me?.speed || 0, input.yaw, SUN, S.world.ray(cam.position.x, cam.position.y, cam.position.z, SUN.x, SUN.y, SUN.z, 60, null, false) >= 60); } S.lookY = input.yaw; S.lookP = input.pitch;

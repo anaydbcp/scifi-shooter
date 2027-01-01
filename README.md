@@ -11,7 +11,7 @@ The knife slashes on a click and parries on the right button. A parry that stops
 ## How it works
 
 - `shared/` is the whole simulation: movement, weapons, collision, bots and rules. The server runs it to decide, the browser runs the same code to predict your own fighter and to host offline matches.
-- `server/` is a Cloudflare Worker. Each room is one Durable Object ticking 20 times a second. Shots are checked against where targets were on the shooter's screen.
+- `server/` is a Cloudflare Worker. Each room is one Durable Object ticking 20 times a second. A private room is a `shared/lobby.js`: people gather, pick sides, and the host starts the match for everybody; no bots. Shots are checked against where targets were on the shooter's screen.
 - `src/` is the three.js client.
 - `shared/maps.js` describes the rooftops once; both what you see and what you bump into come from it. Rails are not in the list: they are worked out from the slabs.
 - `tools/` turns the raw packs into `public/models` and `public/sounds`. `tools/pack.mjs` is the last step for the models: a simpler body for shadows and distance, and compression.

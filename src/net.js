@@ -11,7 +11,7 @@ export class Online {
     this.online = true; this.hear = hear; this.ping = 0; this.over = false; const q = new URLSearchParams({ v: VERSION, name: save.name || 'Player', ...(room ? { room } : { mode }) });
     const end = (why) => { if (this.over) return; this.over = true; clearInterval(this.beat); clearTimeout(this.slow); try { this.ws.close(); } catch { /* closed */ } lost(WHY[why] || (this.joined ? WHY.lost : 'Can\'t reach the server right now. You can still play offline.'), why); };
     try { this.ws = new WebSocket(`${SERVER}/play?${q}`); } catch { setTimeout(() => end('reach')); return; }
-    this.slow = setTimeout(() => end('reach'), 12000); this.ws.onmessage = (e) => { if (this.over) return; const m = JSON.parse(e.data); if (m.t === 'p') { const r = performance.now() - m.c; this.ping = this.ping ? this.ping * .7 + r * .3 : r; return; } if (m.t === 'no') return end(m.why); if (m.t === 'hi') { this.joined = true; clearTimeout(this.slow); } hear(m); };
+    this.slow = setTimeout(() => end('reach'), 12000); this.ws.onmessage = (e) => { if (this.over) return; const m = JSON.parse(e.data); if (m.t === 'p') { const r = performance.now() - m.c; this.ping = this.ping ? this.ping * .7 + r * .3 : r; return; } if (m.t === 'no') return end(m.why); if (m.t === 'hi' || m.t === 'lobby') { this.joined = true; clearTimeout(this.slow); } hear(m); };
     this.ws.onclose = () => end('closed'); this.ws.onerror = () => { }; this.beat = setInterval(() => this.send({ t: 'p', c: performance.now() }), 2000);
   }
   send(m) { if (this.ws?.readyState === 1 && this.ws.bufferedAmount < 60000) this.ws.send(JSON.stringify(m)); }

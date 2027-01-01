@@ -8,7 +8,8 @@ import { Brain } from './bots.js';
 const r2 = (v) => Math.round(v * 100) / 100;
 const PAD = { health: { back: 14, hp: 75 } }, FELL = -3, BLAME = 6000;   // a fall counts for whoever hit you in the last 6 s
 export class Game {
-  constructor({ mode = 'ffa', map = 0, online = false, skill = 'normal', rnd = Math.random } = {}) { this.mode = MODES[mode]; this.online = online; this.skill = skill; this.rnd = rnd; this.now = 0; this.fighters = new Map(); this.nextId = 1; this.events = []; this.names = [...BOT_NAMES].sort(() => rnd() - .5); this.start(map); }
+  /** people: a private match. Nobody but those who join, on the sides they chose, and one match only. */
+  constructor({ mode = 'ffa', map = 0, online = false, people = false, skill = 'normal', rnd = Math.random } = {}) { this.mode = MODES[mode]; this.online = online; this.people = people; this.skill = skill; this.rnd = rnd; this.now = 0; this.fighters = new Map(); this.nextId = 1; this.events = []; this.names = [...BOT_NAMES].sort(() => rnd() - .5); this.start(map); }
 
   // ---- matches
   start(map) {
@@ -20,13 +21,13 @@ export class Game {
   humans() { return [...this.fighters.values()].filter((e) => e.human); }
   foes(a, b) { return this.mode.id === 'ffa' ? a !== b : a.team !== b.team; }
 
-  join({ name = 'Player' } = {}) {
-    let team = 0; if (this.mode.id === 'tdm') { const c = [0, 0]; for (const e of this.humans()) c[e.team]++; team = c[0] === c[1] ? (this.teams[0] <= this.teams[1] ? 0 : 1) : c[0] < c[1] ? 0 : 1; }
+  join({ name = 'Player', team: side } = {}) {
+    let team = 0; if (this.people && this.mode.id === 'tdm') team = side ? 1 : 0; else if (this.mode.id === 'tdm') { const c = [0, 0]; for (const e of this.humans()) c[e.team]++; team = c[0] === c[1] ? (this.teams[0] <= this.teams[1] ? 0 : 1) : c[0] < c[1] ? 0 : 1; }
     const e = this.add({ name, color: this.paint(), team, human: true }); const practice = this.bots().length > 0; this.balance(); this.spawn(e); if (practice && !this.bots().length) this.again(); return e;
   }
   /** The last bot has made way: from here on it is people only, so everybody starts level. */
   again() { this.phase = 'play'; this.until = this.now + this.mode.time * 1000; this.teams = [0, 0]; this.best = null; for (const e of this.fighters.values()) { e.kills = e.assists = e.deaths = e.score = e.streak = 0; this.spawn(e); } this.fresh = true; this.events.push(['people']); }
-  leave(id) { const e = this.fighters.get(id); if (!e) return; this.fighters.delete(id); this.roster = true; if (this.mode.id === 'tdm') this.level(); this.balance(); }
+  leave(id) { const e = this.fighters.get(id); if (!e) return; this.fighters.delete(id); this.roster = true; if (this.mode.id === 'tdm' && !this.people) this.level(); this.balance(); }
   /** People have left one side short: move the newest of the bigger side over. */
   level() { for (;;) { const side = [0, 1].map((t) => this.humans().filter((e) => e.team === t)), big = side[0].length > side[1].length ? 0 : 1; if (side[big].length - side[1 - big].length < 2) return; const e = side[big].at(-1); e.team = 1 - big; this.spawn(e); this.roster = true; this.events.push(['swap', e.id]); } }
   add(o) { const e = { id: this.nextId++, kills: 0, assists: 0, deaths: 0, score: 0, streak: 0, hp: HP, max: HP, alive: false, back: 0, safe: 0, hurtAt: -1e9, hist: [], budget: 30, heard: this.now, team: 0, color: 0, ...o, p: fresh() }; this.fighters.set(e.id, e); this.roster = true; return e; }
@@ -35,7 +36,7 @@ export class Game {
   bot(team) { const R = this.rnd, used = new Set([...this.fighters.values()].map((e) => e.name)), name = this.names.find((n) => !used.has(n)) || `Bot ${this.nextId}`; const e = this.add({ name, team, bot: true, color: this.paint(), brain: new Brain(this.skill, R) }); this.spawn(e); return e; }
   /** Bots make up the numbers. Online they only keep you company until a second person arrives. */
   balance() {
-    if (this.online && this.humans().length > 1) { for (const e of this.bots()) { this.fighters.delete(e.id); this.roster = true; } return; } const teams = this.mode.id === 'tdm' ? 2 : 1, each = this.mode.fill / teams;
+    if (this.people) return; if (this.online && this.humans().length > 1) { for (const e of this.bots()) { this.fighters.delete(e.id); this.roster = true; } return; } const teams = this.mode.id === 'tdm' ? 2 : 1, each = this.mode.fill / teams;
     for (let t = 0; t < teams; t++) { const all = [...this.fighters.values()].filter((e) => e.team === t), bots = all.filter((e) => e.bot).sort((a, b) => a.score - b.score); let over = all.length - each; while (over > 0 && bots.length) { this.fighters.delete(bots.shift().id); over--; this.roster = true; } while (over < 0) { this.bot(t); over++; } }
   }
 
@@ -116,7 +117,7 @@ export class Game {
       q.up = false; q.at = this.now + PAD[q.kind].back * 1000; this.events.push(['pad', i, 0], ['got', e.id, q.kind]); });
   }
   referee() {
-    const t = this.now; if (this.phase === 'over') { if (t >= this.until) this.start(this.map + 1); return; } if (t >= this.until) this.finish(); }
+    const t = this.now; if (this.phase === 'done') return; if (this.phase === 'over') { if (t >= this.until) { if (this.people) this.phase = 'done'; else this.start(this.map + 1); } return; } if (t >= this.until) this.finish(); }
   finish() {
     this.phase = 'over'; this.until = this.now + OVER_TIME * 1000; const top = this.ranked()[0]; if (this.mode.id === 'tdm') this.best = this.teams[0] === this.teams[1] ? -1 : this.teams[0] > this.teams[1] ? 0 : 1; else this.best = top?.id || 0; this.fresh = true;
   }
