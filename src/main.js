@@ -38,7 +38,7 @@ const fit = new Fit(), view = new THREE.Frustum(), ball = new THREE.Sphere(new T
 // For the other fighters: where you look from, and whether a spot could be on screen
 const eyes = { x: 0, y: 0, z: 0, k: 1, sees: (x, y, z) => view.intersectsSphere((ball.center.set(x, y, z), ball)), look() { this.x = cam.position.x; this.y = cam.position.y; this.z = cam.position.z; this.k = Math.tan(cam.fov * Math.PI / 360) / .7536; view.setFromProjectionMatrix(seen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); } };
 function size() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(2, devicePixelRatio) * save.scale * fit.k); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-function quality() { stage.shade(save.shadows, save.quality === 'high'); stage.detail(save.quality); size(); }
+function quality() { stage.shade(save.shadows, save.quality === 'high'); size(); }
 addEventListener('resize', size);
 
 // ---- starting and leaving
@@ -57,7 +57,7 @@ function hold(on) { if (S.at !== 'play') return; S.paused = on; if (S.link && !S
 function setMap(i) { if (S.world) { stage.pads.forEach((_, k) => stage.pad(k, true)); } else Actor.world = S.world = stage.build(i); fx.clear(); }
 
 // ---- the figure on the front page, high up with the sun behind
-const DOLL = { x: -.4, y: 5, z: 10.6, yaw: 2.28 };
+const DOLL = { x: -3.3, y: 4.6, z: 5, yaw: 2.28 };
 function dress() { doll ??= new Actor(scene, { name: '', color: 0, team: 0, teams: false, scale: 1, max: 100, self: true }); doll.calm = true; doll.hold(W.sniper); doll.snap(DOLL.x, DOLL.y, DOLL.z, DOLL.yaw); }
 function dropDoll() { doll?.remove(); doll = null; }
 

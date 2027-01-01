@@ -1,5 +1,5 @@
 // Numbers both sides agree on. Change anything here that alters the simulation and bump VERSION.
-export const VERSION = 7;
+export const VERSION = 8;
 export const STEP = 1 / 60;          // one command covers this much time
 export const TICK_MS = 50;           // server tick
 export const INTERP_MS = 110;        // how far in the past other fighters are drawn
@@ -41,11 +41,11 @@ export const B = { fire: 1, aim: 2, jump: 4, dash: 8, reload: 16, wave: 32 };
 // What other players see of a fighter
 export const F = { alive: 1, ground: 2, fire: 4, reload: 8, aim: 16, dash: 32, safe: 64, wave: 128, guard: 256, stun: 512 };
 
-export const COLORS = ['#2f6fde', '#d8342c', '#8a49d6', '#3f9e3a', '#e35fa4', '#e2c52f', '#15968a', '#343b47'];
-export const TEAMS = [{ name: 'Blue', color: '#2f6fde' }, { name: 'Red', color: '#d8342c' }];
+export const COLORS = ['#3a82ff', '#e63a30', '#a365f5', '#4bb845', '#f06cb2', '#e8cc35', '#1db5a6', '#dfe4ea'];
+export const TEAMS = [{ name: 'Blue', color: '#3a82ff' }, { name: 'Red', color: '#e63a30' }];
 
 export const MODES = {
-  ffa: { id: 'ffa', letter: 'F', name: 'Free-for-all', goal: 20, time: 480, fill: 5, full: 10, respawn: 3 },
+  ffa: { id: 'ffa', letter: 'F', name: 'Free-for-all', goal: 15, time: 480, fill: 5, full: 10, respawn: 3 },
   tdm: { id: 'tdm', letter: 'T', name: 'Team deathmatch', goal: 35, time: 600, fill: 6, full: 10, respawn: 3.5 },
 };
 export const OVER_TIME = 12, SAFE_TIME = 2;

@@ -1,30 +1,28 @@
-// Draws the rooftops: platforms, neon, the dusk sky, the city far below, pickups and light.
+// Draws the rooftops: platforms, neon, the night, the other roofs out in it, pickups and light.
 import * as THREE from 'three';
 import { kit, join, model, painted, SHADE } from './kit.js';
 import { World } from '../shared/world.js';
 
-const PICK = new THREE.Ray(), V = new THREE.Vector3(), U = new THREE.Vector3(), AT = new THREE.Vector3(), CELL = 2, CHUNK = 20, SUN = new THREE.Vector3(-34, 40, 24), HAZE = '#5b7396', worlds = [];
-// The lit line round every roof tells you how high it is: low, middle, high, top
-const LINES = [[-99, '#3fd8ff'], [.8, '#ff6fae'], [4, '#ffc45e'], [8, '#b9a2ff']], lineAt = (y) => new THREE.Color(LINES.findLast(([h]) => y >= h)[1]);
+const PICK = new THREE.Ray(), V = new THREE.Vector3(), U = new THREE.Vector3(), AT = new THREE.Vector3(), CELL = 2, CHUNK = 20, SIDE = new THREE.Vector3(0, 0, 1), SUN = new THREE.Vector3(-26, 46, 20), HAZE = '#07080c', worlds = [];
+// What colour each sign throws on the floor
+const THROWN = { Sign_1: '#ffb31f', Sign_2: '#19e08c', Sign_3: '#e83cf0', Light_Square: '#ffe2b0' };
 export class Stage {
   constructor(renderer, scene) {
-    this.renderer = renderer; this.scene = scene; this.group = null; this.t = 0; const s = this.sun = new THREE.DirectionalLight('#ffdcb8', 3.2), c = s.shadow.camera; c.left = c.bottom = -38; c.right = c.top = 38; c.near = 1; c.far = 120; s.shadow.bias = -.0005; s.shadow.normalBias = .06; s.position.copy(SUN);
-    this.sky = new THREE.HemisphereLight('#c4d6ff', '#6b6f8c', 1.5); s.shadow.camera.layers.set(SHADE); scene.add(s, s.target, this.sky); scene.fog = new THREE.Fog(HAZE, 45, 330); scene.background = new THREE.Color(HAZE); this.dome = dusk(); scene.add(this.dome);
-    const pm = new THREE.PMREMGenerator(renderer), sky = new THREE.Scene(); sky.add(dusk()); scene.environment = pm.fromScene(sky, .03, .1, 1000).texture; scene.environmentIntensity = .5; pm.dispose(); painted.shadowSide = THREE.DoubleSide;
+    this.renderer = renderer; this.scene = scene; this.group = null; this.t = 0; const s = this.sun = new THREE.DirectionalLight('#fff1e0', 3), c = s.shadow.camera; c.left = c.bottom = -38; c.right = c.top = 38; c.near = 1; c.far = 120; s.shadow.bias = -.0005; s.shadow.normalBias = .06; s.position.copy(SUN);
+    this.sky = new THREE.HemisphereLight('#b9c6ea', '#4a4460', 1.25); s.shadow.camera.layers.set(SHADE); scene.add(s, s.target, this.sky); scene.fog = new THREE.Fog(HAZE, 40, 190); scene.background = new THREE.Color(HAZE); this.dome = night(); scene.add(this.dome);
+    const pm = new THREE.PMREMGenerator(renderer), sky = new THREE.Scene(); sky.add(night(true)); scene.environment = pm.fromScene(sky, .03, .1, 1000).texture; scene.environmentIntensity = .5; pm.dispose(); painted.shadowSide = THREE.DoubleSide;
   }
   /** Shadow detail follows the graphics settings. */
   shade(on, fine) { this.sun.castShadow = on; const n = fine ? 3072 : 2048; if (this.sun.shadow.mapSize.x !== n) { this.sun.shadow.mapSize.set(n, n); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; } }
-  /** On weak machines the city below is left out. */
-  detail(level) { this.level = level; if (this.city) this.city.visible = level !== 'low'; }
   build(index) {
     this.clear(); const world = this.world = worlds[index] ??= new World(index), G = this.group = new THREE.Group(); this.scene.add(G);
-    const blocks = new Map(), lamps = [], lines = [], signs = [], one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), own = (m) => { m.userData.own = m.userData.paint = true; G.add(m); return m; };
-    const sort = (p, m, block) => { for (const part of kit.models[p.m]) { if (part.name === 'Sign') signs.push({ part, m }); else if (part.name === 'Light' || part.name === 'Screen') lamps.push({ part, m }); else if (part.name === 'Edge') lines.push({ part, m, color: lineAt(p.edge ?? 9) }); else block.push({ part, m }); } };
-    for (const p of world.parts) { const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.q * Math.PI / 2), one.setScalar(p.k || 1)), key = `${Math.floor((p.x + 30) / CHUNK)},${Math.floor((p.z + 30) / CHUNK)}`; if (!blocks.has(key)) blocks.set(key, []); sort(p, m, blocks.get(key)); }
+    const blocks = new Map(), lamps = [], lines = [], signs = [], spots = [], one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), own = (m) => { m.userData.own = m.userData.paint = true; G.add(m); return m; };
+    const sort = (p, m, block) => { for (const part of kit.models[p.m]) { if (part.name === 'Sign') signs.push({ part, m }); else if (part.name === 'Light' || part.name === 'Screen') lamps.push({ part, m }); else if (part.name === 'Trim') lines.push({ part, m }); else block.push({ part, m }); } };
+    for (const p of world.parts) { const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.q * Math.PI / 2).multiply(new THREE.Quaternion().setFromAxisAngle(SIDE, p.tilt || 0)), p.s ? one.set(...p.s) : one.setScalar(p.k || 1)), key = `${Math.floor((p.x + 30) / CHUNK)},${Math.floor((p.z + 30) / CHUNK)}`; if (!blocks.has(key)) blocks.set(key, []); sort(p, m, blocks.get(key)); if (THROWN[p.m] && p.y < 9) spots.push({ x: p.x, y: world.floor(p.x, p.z, p.y + .1), z: p.z, r: p.m === 'Light_Square' ? 2.4 : 3, color: THROWN[p.m] }); }
     this.solid = []; this.cells = null; for (const list of blocks.values()) { if (!list.length) continue; const m = new THREE.Mesh(join(list), painted); m.castShadow = m.receiveShadow = true; m.userData.own = true; m.layers.enable(SHADE); G.add(m); this.solid.push(m); }
     for (const m of this.solid) { m.updateMatrixWorld(true); m.matrixAutoUpdate = false; }
-    own(new THREE.Mesh(join(lines), new THREE.MeshBasicMaterial({ vertexColors: true }))); if (lamps.length) own(new THREE.Mesh(join(lamps), new THREE.MeshBasicMaterial({ vertexColors: true }))); if (signs.length) own(new THREE.Mesh(join(signs), new THREE.MeshBasicMaterial({ map: kit.signs })));
-    this.city = own(skyline()); this.detail(this.level);
+    own(new THREE.Mesh(join(lines), new THREE.MeshStandardMaterial({ map: kit.signs, roughness: .6 }))).receiveShadow = true; own(pools(spots)); if (lamps.length) own(new THREE.Mesh(join(lamps), new THREE.MeshBasicMaterial({ vertexColors: true }))); if (signs.length) own(new THREE.Mesh(join(signs), new THREE.MeshBasicMaterial({ map: kit.signs, color: new THREE.Color().setScalar(1.4) })));
+    this.city = skyline(); G.add(this.city);
     // ---- launch pads
     this.lifts = world.lifts.map((l) => [0, 1, 2].map(() => { const r = own(new THREE.Mesh(new THREE.RingGeometry(.78, .88, 40), new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }))); r.rotation.x = -Math.PI / 2; r.position.set(l.x, l.y, l.z); return r; }));
     // ---- pickups
@@ -43,20 +41,27 @@ export class Stage {
 }
 /** Every drawn triangle, by the squares of floor it is above. */
 function sorted(meshes) { const cells = new Map(); for (const m of meshes) { const p = m.geometry.attributes.position, i = m.geometry.index, at = (k) => new THREE.Vector3().fromBufferAttribute(p, i.getX(k)), c = (v) => Math.floor(v / CELL); for (let k = 0; k < i.count; k += 3) { const t = { a: at(k), b: at(k + 1), c: at(k + 2) }, xs = [t.a.x, t.b.x, t.c.x], zs = [t.a.z, t.b.z, t.c.z]; for (let x = c(Math.min(...xs)); x <= c(Math.max(...xs)); x++) for (let z = c(Math.min(...zs)); z <= c(Math.max(...zs)); z++) { const key = x * 1000 + z; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(t); } } } return cells; }
-/** The same roofs, grown to towers and sunk into the haze, so the world goes on without pulling the eye. */
+/** More roofs like these, hanging in the dark all round. Plain copies, already shaded, so they cost next to nothing. */
 function skyline() {
-  const list = [], up = new THREE.Vector3(0, 1, 0); let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, tone = new THREE.Color();
-  for (let i = 0; i < 54; i++) { const a = i / 54 * Math.PI * 2 + rnd() * .1, far = 75 + rnd() * 150, k = 3 + rnd() * 3.4, top = -46 + rnd() * 50 * (far / 200), name = ['Tower_4x4', 'Tower_4x2', 'Tower_2x2'][i % 3], m = new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * far, top, Math.sin(a) * far), new THREE.Quaternion().setFromAxisAngle(up, Math.floor(rnd() * 4) * Math.PI / 2), new THREE.Vector3(k, k * (2.6 + rnd() * 2.5), k)); for (const part of kit.models[name]) if (part.name !== 'Sign') list.push({ part, m, color: part.name === 'Edge' ? tone.clone().set(['#c9a08a', '#b98aa8', '#7fb4cf'][i % 3]) : tone.clone().set('#3d5072') }); }
-  const m = new THREE.Mesh(join(list), new THREE.MeshBasicMaterial({ vertexColors: true })); m.frustumCulled = false; return m;
+  const list = [], glow = [], up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(); let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 26; i++) {
+    const near = i < 14, a = (i * 2.39996) + rnd() * .5, far = near ? 52 + rnd() * 26 : 90 + rnd() * 60, name = ['Far_4x4', 'Far_4x2', 'Far_2x2'][i % 3], x = Math.cos(a) * far, z = Math.sin(a) * far, y = near ? -16 + rnd() * 26 : -30 + rnd() * 52, k = near ? 1.35 + rnd() * .5 : 2 + rnd() * 1.6, dim = Math.max(.1, 1 - far / 165), q = Math.floor(rnd() * 4);
+    const add = (n, dx, dz, dy = 0, size = k) => { const c = Math.cos(q * Math.PI / 2), d = Math.sin(q * Math.PI / 2), m = new THREE.Matrix4().compose(new THREE.Vector3(x + dx * c + dz * d, y + dy, z + dz * c - dx * d), new THREE.Quaternion().setFromAxisAngle(up, q * Math.PI / 2), one.setScalar(size)); for (const part of kit.models[n]) (part.uv ? glow : list).push({ part, m, color: part.uv ? new THREE.Color().setScalar(part.name === 'Trim' ? dim * .5 : .35 + dim * .65) : part.color.clone().multiplyScalar(dim) }); };
+    add(name, 0, 0); add('Light_Street_' + (1 + i % 2), 1.6 * k, 1.5 * k, 0, 1.3); add(['Computer_Large', 'Lootbox', 'TV_2', 'AC_Stacked'][i % 4], -1.2 * k, -.8 * k, i % 4 === 3 ? 1.7 : 0, 1.3); if (i % 2) add('Sign_Corner_' + (1 + i % 3), 2.2 * k, 2.2 * k, -1.6 * k, k);
+  }
+  const g = join(list), n = g.attributes.normal, c = g.attributes.color, sun = SUN.clone().normalize(); for (let i = 0; i < n.count; i++) { const l = .16 + .1 * n.getY(i) + .75 * Math.max(0, n.getX(i) * sun.x + n.getY(i) * sun.y + n.getZ(i) * sun.z); c.setXYZ(i, c.getX(i) * l, c.getY(i) * l, c.getZ(i) * l); }
+  const all = new THREE.Group(), body = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })), signs = new THREE.Mesh(join(glow), new THREE.MeshBasicMaterial({ vertexColors: true, map: kit.signs, fog: false })); for (const m of [body, signs]) { m.frustumCulled = false; m.userData.own = m.userData.paint = true; all.add(m); } return all;
 }
-/** Dusk: indigo overhead, rose and peach along the edge of the world, and a low sun. */
-function dusk() {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN.clone().setY(9).normalize() } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 d; uniform vec3 sun;
-    void main(){ vec3 v = normalize(d); float h = v.y, s = max(dot(v, sun), 0.);
-      vec3 haze = vec3(.105, .171, .305), rose = vec3(.62, .33, .36), peach = vec3(1.05, .58, .32), deep = vec3(.022, .062, .170);
-      vec3 k = mix(haze, rose, smoothstep(-.16, .05, h) * (.12 + .88 * pow(s, 1.3))); k = mix(k, peach, exp(-pow((h - .05) * 9., 2.)) * pow(s, 2.) * .8); k = mix(k, deep, smoothstep(.02, .62, h)); k = mix(k, haze, smoothstep(-.02, -.3, h));
-      k += vec3(1.3, .62, .3) * pow(s, 60.) * .5; k = mix(k, vec3(2.2, 1.5, .95), smoothstep(.9966, .9974, s));
-      gl_FragColor = vec4(k, 1.);
+/** Coloured light on the floor next to whatever glows. spots: [{ x, y, z, r, color }] */
+function pools(spots) {
+  const pos = [], col = [], idx = []; for (const { x, y, z, r, color } of spots) { const at = pos.length / 3, c = new THREE.Color(color); pos.push(x, y + .012, z); col.push(c.r, c.g, c.b); for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; for (const [k, v] of [[.45, .34], [1, 0]]) { pos.push(x + Math.cos(a) * r * k, y + .012, z + Math.sin(a) * r * k); col.push(c.r * v, c.g * v, c.b * v); } const n = (i + 1) % 20, [p, o, P, O] = [at + 1 + i * 2, at + 2 + i * 2, at + 1 + n * 2, at + 2 + n * 2]; idx.push(at, P, p, p, P, o, P, O, o); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .32, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+}
+/** Night: almost black, a breath of blue low down. lit: the brighter one that only reflections see. */
+function night(lit) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { lit: { value: lit ? 1 : 0 } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 d; uniform float lit;
+    void main(){ float h = normalize(d).y; vec3 k = vec3(.0035, .004, .0065) + vec3(.012, .016, .034) * exp(-pow((h + .12) * 3.2, 2.)) + vec3(.03, .006, .035) * smoothstep(-.1, -.9, h);
+      k = mix(k, mix(vec3(.16, .15, .2), vec3(.75, .8, .9), smoothstep(-.3, .8, h)), lit); gl_FragColor = vec4(k, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` })); m.frustumCulled = false; m.renderOrder = -1; return m;

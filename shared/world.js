@@ -1,6 +1,6 @@
 // The solid part of a map: what you bump into, what stops a bullet, and where a bot can go. There is no ground:
 // wherever no box is underneath, you fall.
-import { MAPS, furnish } from './maps.js';
+import { MAPS, RAIL, furnish } from './maps.js';
 import { BODY, MOVE, launch } from './config.js';
 
 const CELL = 3, NAV = .6, DROP = 9, NONE = -1e9;
@@ -28,7 +28,7 @@ export class World {
     for (let i = 0; i < parts; i++) {
       p.x += p.vx * d; p.z += p.vz * d;
       for (let pass = 0; pass < 2; pass++) for (const b of this.around(p.x, p.z)) {
-        if (b[4] <= p.y + BODY.step || b[1] >= p.y + h) continue;
+        if (b[4] <= p.y + BODY.step || b[1] >= p.y + h || (b[6] === RAIL && p.fly)) continue;   // a launch pad throws you over rails
         const cx = Math.max(b[0], Math.min(p.x, b[3])), cz = Math.max(b[2], Math.min(p.z, b[5])); let dx = p.x - cx, dz = p.z - cz; const q = dx * dx + dz * dz; if (q >= r * r) continue;
         if (q > 1e-9) { const l = Math.sqrt(q), k = (r - l) / l; p.x += dx * k; p.z += dz * k; dx /= l; dz /= l; }
         else { const o = [p.x - b[0], b[3] - p.x, p.z - b[2], b[5] - p.z], m = Math.min(...o), s = o.indexOf(m); dx = s === 0 ? -1 : s === 1 ? 1 : 0; dz = s === 2 ? -1 : s === 3 ? 1 : 0; p.x += dx * (m + r); p.z += dz * (m + r); }
@@ -37,7 +37,7 @@ export class World {
     }
     const e = this.half - r; p.x = Math.max(-e, Math.min(e, p.x)); p.z = Math.max(-e, Math.min(e, p.z));
     const was = p.y; p.y += p.vy * dt; const floor = this.floor(p.x, p.z, Math.max(was, p.y) + BODY.step, r * .8);
-    if (p.vy > 0) { let roof = 1e9; for (const b of this.around(p.x, p.z)) if (b[1] >= was + h - .05 && b[1] < roof && this.touches(b, p.x, p.z, r * .8)) roof = b[1]; if (p.y + h > roof) { p.y = Math.max(was, roof - h); p.vy = 0; } }
+    if (p.vy > 0) { let roof = 1e9; for (const b of this.around(p.x, p.z)) if (b[6] !== RAIL && b[1] >= was + h - .05 && b[1] < roof && this.touches(b, p.x, p.z, r * .8)) roof = b[1]; if (p.y + h > roof) { p.y = Math.max(was, roof - h); p.vy = 0; } }
     if (p.y <= floor && p.vy <= 0) { p.y = floor; p.vy = 0; p.ground = true; }
     else if (p.ground && p.vy <= 0 && p.y - floor < BODY.step) { p.y = floor; p.vy = 0; }   // walking down a step
     else p.ground = false;
@@ -51,7 +51,7 @@ export class World {
   roomy(p) { return !this.blocked(p.x, p.y, p.z, -.07); }
   touches(b, x, z, r) { const dx = x - Math.max(b[0], Math.min(x, b[3])), dz = z - Math.max(b[2], Math.min(z, b[5])); return dx * dx + dz * dz < r * r; }
   /** The highest floor here that is no higher than top, or far below everything when there is none. */
-  floor(x, z, top, r = .3) { let y = NONE; for (const b of this.around(x, z)) if (b[4] > y && b[4] <= top && this.touches(b, x, z, r)) y = b[4]; return y; }
+  floor(x, z, top, r = .3) { let y = NONE; for (const b of this.around(x, z)) if (b[6] !== RAIL && b[4] > y && b[4] <= top && this.touches(b, x, z, r)) y = b[4]; return y; }
 
   /** Distance along a ray to the first solid thing. hit gets { n }. */
   ray(ox, oy, oz, dx, dy, dz, far, hit = null, bullets = true) {
@@ -70,7 +70,7 @@ export class World {
   nav() {
     if (this.node) return this; const n = this.w = Math.floor((this.half * 2) / NAV), at = this.at = Array.from({ length: n * n }, () => []), node = this.node = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = this.nx(i), z = this.nx(j), near = this.around(x, z), tops = [...new Set(near.filter((b) => this.touches(b, x, z, .05)).map((b) => b[4]))].sort((a, b) => a - b);
+      const x = this.nx(i), z = this.nx(j), near = this.around(x, z), tops = [...new Set(near.filter((b) => b[6] !== RAIL && this.touches(b, x, z, .05)).map((b) => b[4]))].sort((a, b) => a - b);
       for (const y of tops) { if (tops.some((t) => t > y && t <= y + BODY.step) || this.blocked(x, y, z, .1) || this.lifts.some((l) => Math.abs(l.y - y) < .5 && Math.hypot(l.x - x, l.z - z) < l.r + BODY.r)) continue; at[j * n + i].push(node.length); node.push({ i, j, x, z, y, go: [] }); }
     }
     const level = (i, j, y) => (i < 0 || j < 0 || i >= n || j >= n ? -1 : at[j * n + i].find((k) => Math.abs(node[k].y - y) <= BODY.step) ?? -1), firm = (o) => (o.firm ??= ROUND.every(([x, z]) => Math.abs(this.floor(o.x + x * .5, o.z + z * .5, o.y + BODY.step, .01) - o.y) <= BODY.step));
@@ -82,8 +82,8 @@ export class World {
     }
     // through the air, from the rims
     for (const a of node) if (a.rim && (a.i + a.j) % 2 === 0) for (const [c, b] of ROUND) {
-      if (level(Math.round(a.i + c), Math.round(a.j + b), a.y) >= 0) continue; let done = 0;
-      for (let r = 2; r < 17 && !done; r++) { const I = Math.round(a.i + c * r), J = Math.round(a.j + b * r); if (I < 0 || J < 0 || I >= n || J >= n) break; for (const k of at[J * n + I]) { const o = node[k], up = o.y - a.y, d = Math.hypot(o.x - a.x, o.z - a.z); if (up > 2.45 || up < -DROP || !firm(o)) continue; const how = up < 1.25 && d < 5.6 && this.flight(a, o, GO.jump) ? GO.jump : d < 7.6 && this.flight(a, o, GO.high) ? GO.high : d > 4.2 && up < 1.05 && this.flight(a, o, GO.dash) ? GO.dash : 0; if (how) { a.go.push([k, d / NAV + (how === GO.dash ? 7 : how === GO.high ? 5 : 3), how]); done = 1; } } }
+      if (level(Math.round(a.i + c), Math.round(a.j + b), a.y) >= 0) continue; let done = 0, low = 0;   // the floor below does not end the search: there may be a roof on the far side
+      for (let r = 2; r < 17 && !done; r++) { const I = Math.round(a.i + c * r), J = Math.round(a.j + b * r); if (I < 0 || J < 0 || I >= n || J >= n) break; for (const k of at[J * n + I]) { const o = node[k], up = o.y - a.y, d = Math.hypot(o.x - a.x, o.z - a.z); if (up > 2.45 || up < -DROP || (low && up < -1.5) || !firm(o)) continue; const how = up < 1.25 && d < 5.6 && this.flight(a, o, GO.jump) ? GO.jump : d < 7.6 && this.flight(a, o, GO.high) ? GO.high : d > 4.2 && up < 1.05 && this.flight(a, o, GO.dash) ? GO.dash : 0; if (how) { a.go.push([k, d / NAV + (how === GO.dash ? 7 : how === GO.high ? 5 : 3), how]); if (up < -1.5) low = 1; else done = 1; } } }
     }
     for (const l of this.lifts) { const k = this.thrown(l); if (k < 0) continue; const o = node[k], d = Math.hypot(o.x - l.x, o.z - l.z) / NAV; for (const a of node) if (Math.abs(a.y - l.y) <= BODY.step && Math.hypot(a.x - l.x, a.z - l.z) < l.r + 1.2) a.go.push([k, d + 4, GO.pad, l]); }
     // Keep what you can both get to and get back from, starting with the largest floor

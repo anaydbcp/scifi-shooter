@@ -98,3 +98,7 @@ test('assists: enough harm before somebody else finishes it, unless it healed or
 test('pistol: five shots to the body or three to the head, in about a second', () => {
   const g = WEAPONS[W.pistol], shots = (k) => Math.ceil(HP / Math.round(g.dmg * k)); assert.equal(shots(1), 5); assert.equal(shots(HEADSHOT), 3); const t = (shots(1) - 1) * g.rate; assert.ok(t > .8 && t < 1.1, `${t}`);
 });
+test('the real map: running about without jumping never ends in a fall, and a shot passes over a rail', () => {
+  const w = new World(0).nav(), R = dice(5, 7); for (let life = 0; life < 40; life++) { const p = fresh(), o = w.open[R() * w.open.length | 0]; [p.x, p.z, p.y] = o; let yaw = R() * 6.28, up = 0; for (let i = 0; i < 1500; i++) { if (R() < 1 / 60) yaw = R() * 6.28; step(p, { s: i + 1, x: 0, z: 1, yaw, pitch: 0, b: 0, w: -1 }, w); up = Math.min(up, p.y); } assert.ok(up > -4, `fell from ${o}`); }
+  const rails = w.boxes.filter((b) => b[6] === 2); assert.ok(rails.length > 100); const b = rails.find((r) => r[3] - r[0] > 3), x = (b[0] + b[3]) / 2, z = (b[2] + b[5]) / 2; assert.ok(w.blocked(x, b[1], z)); assert.equal(w.ray(x, b[1] + 1, z - .4, 0, 0, 1, .8), .8);
+});

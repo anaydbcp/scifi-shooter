@@ -1,6 +1,6 @@
 # Scifi Shooter
 
-A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, a pistol and a knife. Space jumps, and jumps again in the air; push towards a crate or an edge within reach to climb it; Shift dashes, on the ground or in the air. Falling off kills you. Hurting somebody another player finishes counts as an assist.
+A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, a pistol and a knife. Space jumps, and jumps again in the air; push towards a crate or an edge within reach to climb it; Shift dashes, on the ground or in the air. Falling off kills you, but there are rails wherever there is nothing below. Hurting somebody another player finishes counts as an assist.
 
 Kills earn style: name the trick, chain them, and climb from Dusty to SSSingularity before the bar drains (`src/combo.js`). It is only for show and does not count towards the score.
 
@@ -13,7 +13,7 @@ The knife slashes on a click and parries on the right button. A parry that stops
 - `shared/` is the whole simulation: movement, weapons, collision, bots and rules. The server runs it to decide, the browser runs the same code to predict your own fighter and to host offline matches.
 - `server/` is a Cloudflare Worker. Each room is one Durable Object ticking 20 times a second. Shots are checked against where targets were on the shooter's screen.
 - `src/` is the three.js client.
-- `shared/maps.js` describes the rooftops once; both what you see and what you bump into come from it.
+- `shared/maps.js` describes the rooftops once; both what you see and what you bump into come from it. Rails are not in the list: they are worked out from the slabs.
 - `tools/` turns the raw packs into `public/models` and `public/sounds`. `tools/pack.mjs` is the last step for the models: a simpler body for shadows and distance, and compression.
 - `src/fit.js` lowers the drawing resolution on machines that cannot keep up.
 - `test/stage.html`, `test/anims.html`, `test/ui.html` and `test/audio.html` show the map, the characters, the interface and the sounds on their own while `npm run dev` is running.
