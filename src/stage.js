@@ -4,6 +4,8 @@ import { kit, join, model, painted, SHADE } from './kit.js';
 import { World } from '../shared/world.js';
 
 const PICK = new THREE.Ray(), V = new THREE.Vector3(), U = new THREE.Vector3(), AT = new THREE.Vector3(), CELL = 2, CHUNK = 20, SIDE = new THREE.Vector3(0, 0, 1), SUN = new THREE.Vector3(-26, 46, 20), HAZE = '#07080c', worlds = [];
+// Roofs throw the shadow of their plain shape: nobody sees the one of every pipe underneath
+const PLAIN = { Platform_4x4: 'Tower_4x4', Platform_Crown: 'Tower_4x4', Platform_2x2: 'Tower_2x2' };
 // What colour each sign throws on the floor
 const THROWN = { Sign_1: '#ffb31f', Sign_2: '#19e08c', Sign_3: '#e83cf0', Light_Square: '#ffe2b0' };
 export class Stage {
@@ -13,14 +15,15 @@ export class Stage {
     const pm = new THREE.PMREMGenerator(renderer), sky = new THREE.Scene(); sky.add(night(true)); scene.environment = pm.fromScene(sky, .03, .1, 1000).texture; scene.environmentIntensity = .5; pm.dispose(); painted.shadowSide = THREE.DoubleSide;
   }
   /** Shadow detail follows the graphics settings. */
-  shade(on, fine) { this.sun.castShadow = on; const n = fine ? 3072 : 2048; if (this.sun.shadow.mapSize.x !== n) { this.sun.shadow.mapSize.set(n, n); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; } }
+  shade(on, fine) { this.sun.castShadow = on; const n = fine ? 2048 : 1536; if (this.sun.shadow.mapSize.x !== n) { this.sun.shadow.mapSize.set(n, n); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; } }
   build(index) {
     this.clear(); const world = this.world = worlds[index] ??= new World(index), G = this.group = new THREE.Group(); this.scene.add(G);
-    const blocks = new Map(), lamps = [], lines = [], signs = [], spots = [], one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), own = (m) => { m.userData.own = m.userData.paint = true; G.add(m); return m; };
+    const blocks = new Map(), shapes = [], lamps = [], lines = [], signs = [], spots = [], one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), own = (m) => { m.userData.own = m.userData.paint = true; G.add(m); return m; };
     const sort = (p, m, block) => { for (const part of kit.models[p.m]) { if (part.name === 'Sign') signs.push({ part, m }); else if (part.name === 'Light' || part.name === 'Screen') lamps.push({ part, m }); else if (part.name === 'Trim') lines.push({ part, m }); else block.push({ part, m }); } };
-    for (const p of world.parts) { const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.q * Math.PI / 2).multiply(new THREE.Quaternion().setFromAxisAngle(SIDE, p.tilt || 0)), p.s ? one.set(...p.s) : one.setScalar(p.k || 1)), key = `${Math.floor((p.x + 30) / CHUNK)},${Math.floor((p.z + 30) / CHUNK)}`; if (!blocks.has(key)) blocks.set(key, []); sort(p, m, blocks.get(key)); if (THROWN[p.m] && p.y < 9) spots.push({ x: p.x, y: world.floor(p.x, p.z, p.y + .1), z: p.z, r: p.m === 'Light_Square' ? 2.4 : 3, color: THROWN[p.m] }); }
-    this.solid = []; this.cells = null; for (const list of blocks.values()) { if (!list.length) continue; const m = new THREE.Mesh(join(list), painted); m.castShadow = m.receiveShadow = true; m.userData.own = true; m.layers.enable(SHADE); G.add(m); this.solid.push(m); }
-    for (const m of this.solid) { m.updateMatrixWorld(true); m.matrixAutoUpdate = false; }
+    for (const p of world.parts) { const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.q * Math.PI / 2).multiply(new THREE.Quaternion().setFromAxisAngle(SIDE, p.tilt || 0)), p.s ? one.set(...p.s) : one.setScalar(p.k || 1)), key = `${Math.floor((p.x + 30) / CHUNK)},${Math.floor((p.z + 30) / CHUNK)}`; if (!blocks.has(key)) blocks.set(key, []); sort(p, m, blocks.get(key)); for (const part of kit.models[PLAIN[p.m] || p.m]) if (!/Sign|Light$/.test(part.name)) shapes.push({ part, m }); if (THROWN[p.m] && p.y < 9) spots.push({ x: p.x, y: world.floor(p.x, p.z, p.y + .1), z: p.z, r: p.m === 'Light_Square' ? 2.4 : 3, color: THROWN[p.m] }); }
+    this.solid = []; this.cells = null; for (const list of blocks.values()) { if (!list.length) continue; const m = new THREE.Mesh(join(list), painted); m.receiveShadow = true; m.userData.own = true; G.add(m); this.solid.push(m); }
+    const cast = new THREE.Mesh(join(shapes.map(({ part, m }) => ({ part: { ...part, uv: null }, m }))), painted); cast.castShadow = cast.userData.own = true; cast.layers.set(SHADE); G.add(cast);
+    for (const m of [...this.solid, cast]) { m.updateMatrixWorld(true); m.matrixAutoUpdate = false; }
     own(new THREE.Mesh(join(lines), new THREE.MeshStandardMaterial({ map: kit.signs, roughness: .6 }))).receiveShadow = true; own(pools(spots)); if (lamps.length) own(new THREE.Mesh(join(lamps), new THREE.MeshBasicMaterial({ vertexColors: true }))); if (signs.length) own(new THREE.Mesh(join(signs), new THREE.MeshBasicMaterial({ map: kit.signs, color: new THREE.Color().setScalar(1.4) })));
     this.city = skyline(); G.add(this.city);
     // ---- launch pads
@@ -50,7 +53,8 @@ function skyline() {
     add(name, 0, 0); add('Light_Street_' + (1 + i % 2), 1.6 * k, 1.5 * k, 0, 1.3); add(['Computer_Large', 'Lootbox', 'TV_2', 'AC_Stacked'][i % 4], -1.2 * k, -.8 * k, i % 4 === 3 ? 1.7 : 0, 1.3); if (i % 2) add('Sign_Corner_' + (1 + i % 3), 2.2 * k, 2.2 * k, -1.6 * k, k);
   }
   const g = join(list), n = g.attributes.normal, c = g.attributes.color, sun = SUN.clone().normalize(); for (let i = 0; i < n.count; i++) { const l = .16 + .1 * n.getY(i) + .75 * Math.max(0, n.getX(i) * sun.x + n.getY(i) * sun.y + n.getZ(i) * sun.z); c.setXYZ(i, c.getX(i) * l, c.getY(i) * l, c.getZ(i) * l); }
-  const all = new THREE.Group(), body = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })), signs = new THREE.Mesh(join(glow), new THREE.MeshBasicMaterial({ vertexColors: true, map: kit.signs, fog: false })); for (const m of [body, signs]) { m.frustumCulled = false; m.userData.own = m.userData.paint = true; all.add(m); } return all;
+  const all = new THREE.Group(), body = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })), signs = new THREE.Mesh(join(glow), new THREE.MeshBasicMaterial({ vertexColors: true, map: kit.signs, fog: false })); for (const m of [body, signs]) { m.frustumCulled = false; m.renderOrder = 1;   // after the roofs in front of them, so that what is hidden costs nothing
+    m.userData.own = m.userData.paint = true; all.add(m); } return all;
 }
 /** Coloured light on the floor next to whatever glows. spots: [{ x, y, z, r, color }] */
 function pools(spots) {
@@ -64,5 +68,5 @@ function night(lit) {
       k = mix(k, mix(vec3(.16, .15, .2), vec3(.75, .8, .9), smoothstep(-.3, .8, h)), lit); gl_FragColor = vec4(k, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-    }` })); m.frustumCulled = false; m.renderOrder = -1; return m;
+    }` })); m.frustumCulled = false; m.renderOrder = 2; return m;
 }
