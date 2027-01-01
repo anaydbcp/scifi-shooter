@@ -2,7 +2,7 @@
 import { MOVE, WEAPONS, TEAMS, MODES, COLORS } from '../shared/config.js';
 export const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const set = (el, k, v) => { const c = el._c ??= {}; if (c[k] === v) return; c[k] = v; if (k === 'html') el.innerHTML = v; else if (k === 'text') el.textContent = v; else if (k === 'hidden') el.hidden = v; else el.style.setProperty(k, v); };
-const el = {}; for (const id of ['hud', 'hurt', 'from', 'marker', 'dealt', 'score', 'feed', 'news', 'life', 'slots', 'ammo', 'dead', 'board']) el[id] = document.getElementById(id);
+const el = {}; for (const id of ['hud', 'hurt', 'from', 'marker', 'target', 'score', 'feed', 'news', 'life', 'slots', 'ammo', 'dead', 'board']) el[id] = document.getElementById(id);
 const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
 
 // Side views of the three weapons, an arrow for a fall, and a ring for headshots
@@ -18,8 +18,8 @@ const name = (o) => `<b><i style="background:${o.color}"></i>${esc(o.name)}</b>`
 
 export const hud = {
   aim,
-  show(on) { el.hud.hidden = !on; if (!on) { el.feed.replaceChildren(); el.from.replaceChildren(); el.news.className = ''; el.marker.setAttribute('class', ''); el.dealt.className = ''; el.hurt.className = ''; } },
-  life(hp, max) { const k = Math.max(0, hp / max); set(el.life.querySelector('i'), 'width', `${k * 100}%`); set(el.life.querySelector('u'), 'width', `${k * 100}%`); set(el.life.querySelector('b'), 'text', String(Math.max(0, Math.ceil(hp)))); el.life.classList.toggle('low', k < .35); set(el.hurt, '--low', k < .35 && hp > 0 ? (.95 - k).toFixed(2) : '0'); },
+  show(on) { el.hud.hidden = !on; if (!on) { el.feed.replaceChildren(); el.from.replaceChildren(); el.news.className = ''; el.marker.setAttribute('class', ''); el.target.className = ''; } },
+  life(hp, max) { const k = Math.max(0, hp / max); set(el.life.querySelector('i'), 'width', `${k * 100}%`); set(el.life.querySelector('u'), 'width', `${k * 100}%`); set(el.life.querySelector('b'), 'text', String(Math.max(0, Math.ceil(hp)))); el.life.classList.toggle('low', k < .35); set(el.hurt, '--low', k < .35 && hp > 0 ? (.75 - k).toFixed(2) : '0'); },
   arms(p) {
     const g = WEAPONS[p.guns[p.slot]], left = p.mags[p.slot], load = p.load > 0;
     set(el.slots, 'html', p.guns.map((w, i) => `<div class="${i === p.slot ? 'on' : ''}">${icon(WEAPONS[w].id)}</div>`).join(''));
@@ -36,14 +36,15 @@ export const hud = {
   /** o = { by, to, gun, head, me }: by and to are { name, color }, leave by out for an accident; gun is a weapon id, anything else shows a fall; me lights the line up. */
   feed(o) { const d = document.createElement('div'); d.className = o.me ? 'me' : ''; d.innerHTML = `${o.by ? name(o.by) : ''}${o.help ? `<span>+</span>${name(o.help)}` : ''}${icon(o.gun)}${o.head ? icon('head') : ''}${name(o.to)}`; el.feed.append(d); while (el.feed.children.length > 4) el.feed.firstChild.remove(); setTimeout(() => d.remove(), 5000); },
   news(text) { clearTimeout(this.nt); el.news.textContent = text; el.news.className = 'on'; this.nt = setTimeout(() => { el.news.className = ''; }, 3500); },
-  /** dmg adds up into one number beside the crosshair while you keep hitting. */
-  hit(head, kill, dmg = 0) {
-    el.marker.setAttribute('class', ''); void el.marker.getBoundingClientRect(); el.marker.setAttribute('class', `on${head ? ' head' : ''}${kill ? ' kill' : ''}`); const t = performance.now(), d = el.dealt; if (dmg) { this.sum = (t - (this.hitAt || 0) < 1200 ? this.sum : 0) + dmg; this.hitAt = t; } if (!this.sum) return;
-    d.textContent = Math.round(this.sum); d.className = ''; void d.offsetWidth; d.className = `on${head ? ' head' : ''}${kill ? ' kill' : ''}`; if (kill) this.hitAt = 0;
+  /** A hit of yours. id, was, left: who it was and how much of their health there was and is, 0 to 1. */
+  hit(head, kill, id, was, left) {
+    el.marker.setAttribute('class', ''); void el.marker.getBoundingClientRect(); el.marker.setAttribute('class', `on${head ? ' head' : ''}${kill ? ' kill' : ''}`); if (id === undefined) return;
+    const t = performance.now(), d = el.target, [u, i] = d.firstChild.children; if (id !== this.at || t - this.hitAt > 1300) { u.style.transition = 'none'; u.style.width = `${was * 100}%`; } this.at = id; this.hitAt = t;
+    d.classList.remove('on'); void d.offsetWidth; d.classList.add('on'); u.style.transition = ''; i.style.width = u.style.width = `${left * 100}%`;
   },
-  /** where: gives the angle to whoever did it, asked again every frame so the glow stays true while you turn. hard: 0 to 1. */
-  hurt(where, hard = .4) { el.hurt.className = ''; void el.hurt.offsetWidth; el.hurt.style.setProperty('--hard', (.45 + hard * .5).toFixed(2)); el.hurt.className = 'on'; el.life.classList.remove('hit'); void el.life.offsetWidth; el.life.classList.add('hit'); if (!where) return; while (el.from.children.length > 2) el.from.firstChild.remove(); const d = document.createElement('i'); d.where = where; el.from.append(d); this.turn(); setTimeout(() => d.remove(), 1200); },
-  turn() { for (const d of el.from.children) { const a = d.where(); if (a === null) continue; const x = Math.sin(a), y = -Math.cos(a), m = Math.max(Math.abs(x), Math.abs(y)) * 2; d.style.setProperty('--x', `${(50 + x / m * 100).toFixed(1)}%`); d.style.setProperty('--y', `${(50 + y / m * 100).toFixed(1)}%`); } },
+  /** where: gives the angle to whoever did it, asked again every frame so the mark stays true while you turn. hard: 0 to 1. key: who, so one person is one mark. */
+  hurt(where, hard = .4, key = 0) { el.life.classList.remove('hit'); void el.life.offsetWidth; el.life.classList.add('hit'); if (!where) return; for (const d of [...el.from.children]) if (d.key === key) d.remove(); while (el.from.children.length > 3) el.from.firstChild.remove(); const d = document.createElement('i'); Object.assign(d, { where, key }); d.style.setProperty('--arc', `${Math.round(26 + hard * 44)}deg`); el.from.append(d); this.turn(); setTimeout(() => d.remove(), 1400); },
+  turn() { for (const d of el.from.children) { const a = d.where(); if (a !== null) d.style.rotate = `${a}rad`; } },
   dead(on, by = '', left = 0) { set(el.dead, 'hidden', !on); if (on) set(el.dead, 'html', `<b>${esc(by)}</b><span>Back in ${Math.max(0, Math.ceil(left / 1000))}</span>`); },
   board(on, o) {
     set(el.board, 'hidden', !on); if (!on || !o.board) return; const { mode, board, who, me, now, code } = o, rows = board.rows.map((r) => ({ r, i: who.get(r[0]) })).filter((q) => q.i), team = mode === 'tdm';
