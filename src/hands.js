@@ -30,7 +30,7 @@ export class Hands {
     this.slot = 0; this.draw = this.lit = 1; this.step = this.breath = this.aim = this.air = this.pace = this.rush = this.climb = 0; this.shot = 9; this.way = [0, 1]; this.stall = 0;
     // The weapon hangs on springs: k how far a shot drives it back, and it lags behind when you start, stop, fall or land
     this.k = new Spring(30, .5); this.twist = new Spring(26, .45); this.turn = new Spring(26, .5); this.drop = new Spring(21, .5); this.side = new Spring(24, .62); this.fore = new Spring(24, .62); this.fall = new Spring(20, .7); this.sway = [0, 0];
-    this.flash = new THREE.Group(); for (const [s, c, z] of [[.1, '#ff9a2e', 0], [.055, '#fff4d6', -.01]]) { const star = new THREE.Shape(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = (i % 2 ? .4 : 1) * s; star.lineTo(Math.cos(a) * r, Math.sin(a) * r); } const m = new THREE.Mesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); m.position.z = z; this.flash.add(m); } this.flash.visible = false; this.scene.add(this.flash); this.blaze = new THREE.PointLight('#ffb25a', 0, 3, 1.2); this.scene.add(this.blaze); this.grip = new Grip(); this.streak = new Streak(this.scene);
+    this.blaze = new THREE.PointLight('#ffb25a', 0, 3, 1.2); this.scene.add(this.blaze); this.grip = new Grip(); this.streak = new Streak(this.scene);
   }
   /** Take the arms off the character: keep only the triangles that follow arm and finger bones. */
   build() {
@@ -42,7 +42,7 @@ export class Hands {
   dress({ color, team, teams }) { if (!this.b) this.build(); const c = teams ? TEAMS[team].color : COLORS[color]; for (const s of this.shells) s.material = own(paint(c)); }
   hold(slot) { this.slot = slot; this.guns?.forEach((g, i) => { g.visible = i === slot; }); this.mags?.forEach((m) => { m.visible = false; }); this.mag = this.mags?.[slot]; this.streak.m.visible = false; }
   swap(slot) { if (slot !== this.slot) { this.hold(slot); this.draw = 0; this.k.stop(); this.twist.stop(); this.shot = 9; } }
-  fire(big) { this.k.w = big ? 17 : 30; this.k.hit(1); this.twist.hit((Math.random() < .5 ? -1 : 1) * (.6 + Math.random() * .4)); this.turn.hit(Math.random() * 2 - 1); this.shot = 0; this.flash.visible = true; this.flashT = big ? .06 : .045; this.flash.rotation.z = Math.random() * 6; this.size = .85 + Math.random() * .4; this.blaze.intensity = big ? 9 : 5; }
+  fire(big) { this.k.w = big ? 17 : 30; this.k.hit(1); this.twist.hit((Math.random() < .5 ? -1 : 1) * (.6 + Math.random() * .4)); this.turn.hit(Math.random() * 2 - 1); this.shot = 0; this.blaze.intensity = big ? 9 : 5; }
   /** Weight coming down: 1 is a hard landing. */
   thud(n) { this.drop.hit(n); }
   /** The blade meets something and sticks for an instant. */
@@ -81,7 +81,7 @@ export class Hands {
     grab('l', p0, q0, LH);
     // the magazine sits in the gun, or travels with the hand
     const moving = load > 0 && out > .001 && hand < 1.98; this.mag.visible = G.clip ? !(load > .36 && load < .45) : moving; const seat = G.clip ? new V(0, 0, 0) : new V(0, .01, -.11), s = G.clip ? 1 : .55; this.mag.scale.setScalar(s); if (hand > 1) { this.mag.position.copy(p0).sub(new V(...G.well).add(new V(.012, -.045, 0)).applyQuaternion(Q)).add(seat.applyQuaternion(Q)); } else this.mag.position.copy(seat.add(new V(0, -out, 0)).applyQuaternion(Q)).add(pos); this.mag.quaternion.copy(Q);
-    this.muzzle = new V(...G.muzzle).applyQuaternion(gun.quaternion).add(gun.position); if (this.flash.visible) { this.flashT -= dt; if (this.flashT <= 0) this.flash.visible = false; this.flash.position.copy(this.muzzle); this.flash.scale.setScalar((g.scope ? 2.2 : 1.1) * this.size * (1 - this.aim * .45)); } this.blaze.position.copy(this.muzzle);
+    this.muzzle = new V(...G.muzzle).applyQuaternion(gun.quaternion).add(gun.position); this.blaze.position.copy(this.muzzle);
     this.shine(sun, lit, yaw);
   }
   /** The right hand swings the knife, the left one is held ready. pos, e: how far walking and turning push them. */
