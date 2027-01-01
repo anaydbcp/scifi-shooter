@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { kit, join, model, painted } from './kit.js';
 import { World } from '../shared/world.js';
 
-const CHUNK = 20, SUN = new THREE.Vector3(-34, 40, 24), HAZE = '#5b7396', worlds = [];
+const PICK = new THREE.Ray(), V = new THREE.Vector3(), U = new THREE.Vector3(), AT = new THREE.Vector3(), CELL = 2, CHUNK = 20, SUN = new THREE.Vector3(-34, 40, 24), HAZE = '#5b7396', worlds = [];
 // The lit line round every roof tells you how high it is: low, middle, high, top
 const LINES = [[-99, '#3fd8ff'], [.8, '#ff6fae'], [4, '#ffc45e'], [8, '#b9a2ff']], lineAt = (y) => new THREE.Color(LINES.findLast(([h]) => y >= h)[1]);
 export class Stage {
@@ -21,7 +21,7 @@ export class Stage {
     const blocks = new Map(), lamps = [], lines = [], signs = [], one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), own = (m) => { m.userData.own = m.userData.paint = true; G.add(m); return m; };
     const sort = (p, m, block) => { for (const part of kit.models[p.m]) { if (part.name === 'Sign') signs.push({ part, m }); else if (part.name === 'Light' || part.name === 'Screen') lamps.push({ part, m }); else if (part.name === 'Edge') lines.push({ part, m, color: lineAt(p.edge ?? 9) }); else block.push({ part, m }); } };
     for (const p of world.parts) { const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.q * Math.PI / 2), one.setScalar(p.k || 1)), key = `${Math.floor((p.x + 30) / CHUNK)},${Math.floor((p.z + 30) / CHUNK)}`; if (!blocks.has(key)) blocks.set(key, []); sort(p, m, blocks.get(key)); }
-    for (const list of blocks.values()) { if (!list.length) continue; const m = new THREE.Mesh(join(list), painted); m.castShadow = m.receiveShadow = true; m.userData.own = true; G.add(m); }
+    this.solid = []; this.cells = null; for (const list of blocks.values()) { if (!list.length) continue; const m = new THREE.Mesh(join(list), painted); m.castShadow = m.receiveShadow = true; m.userData.own = true; G.add(m); this.solid.push(m); }
     own(new THREE.Mesh(join(lines), new THREE.MeshBasicMaterial({ vertexColors: true }))); if (lamps.length) own(new THREE.Mesh(join(lamps), new THREE.MeshBasicMaterial({ vertexColors: true }))); if (signs.length) own(new THREE.Mesh(join(signs), new THREE.MeshBasicMaterial({ map: kit.signs })));
     this.city = own(skyline()); this.detail(this.level);
     // ---- launch pads
@@ -30,10 +30,18 @@ export class Stage {
     this.pads = world.pads.map((p) => { const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); const ring = new THREE.Mesh(new THREE.RingGeometry(.52, .6, 40), new THREE.MeshBasicMaterial({ color: '#5cf0a0', transparent: true, opacity: .95 })); ring.rotation.x = -Math.PI / 2; ring.position.y = .07; const item = model('Pickup_Health'); item.scale.setScalar(1.25); g.add(ring, item); G.add(g); return { g, ring, item, up: true }; });
     return world;
   }
+  /** What is drawn where a shot ends: solid boxes stand in for round things, so a hole has to look for the real surface. from: just before the wall, u: which way. */
+  skin(from, u, far) {
+    const cells = this.cells ??= sorted(this.solid), to = from.map((v, i) => v + u[i] * far), lo = [0, 2].map((k) => Math.floor(Math.min(from[k], to[k]) / CELL)), hi = [0, 2].map((k) => Math.floor(Math.max(from[k], to[k]) / CELL)); let best = far, n = null; PICK.set(V.set(...from), U.set(...u));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[1]; z <= hi[1]; z++) for (const t of cells.get(x * 1000 + z) || []) { if (!PICK.intersectTriangle(t.a, t.b, t.c, true, AT)) continue; const d = AT.distanceTo(V); if (d < best) { best = d; n = t; } }
+    return n && { p: from.map((v, i) => v + u[i] * best), n: new THREE.Triangle(n.a, n.b, n.c).getNormal(AT).toArray() };
+  }
   pad(i, up) { const p = this.pads[i]; if (!p) return; p.up = up; p.item.visible = up; p.ring.material.opacity = up ? .95 : .2; }
   update(dt, near) { this.t += dt; for (const p of this.pads) { p.item.rotation.y += dt * 1.8; p.item.position.y = .85 + Math.sin(this.t * 2.4 + p.g.position.x) * .07; } this.lifts.forEach((l, k) => l.forEach((r, i) => { const u = (this.t * 1.1 + i / 3) % 1; r.position.y = this.world.lifts[k].y + .32 + u * 1.9; r.material.opacity = Math.sin(u * Math.PI) * .8; r.scale.setScalar(1 - u * .3); })); this.dome.position.set(near.x, 0, near.z); }
   clear() { if (!this.group) return; this.scene.remove(this.group); this.group.traverse((m) => { if (m.userData.own) m.geometry.dispose(); if (m.userData.paint) m.material.dispose(); }); this.group = null; }
 }
+/** Every drawn triangle, by the squares of floor it is above. */
+function sorted(meshes) { const cells = new Map(); for (const m of meshes) { const p = m.geometry.attributes.position, i = m.geometry.index, at = (k) => new THREE.Vector3().fromBufferAttribute(p, i.getX(k)), c = (v) => Math.floor(v / CELL); for (let k = 0; k < i.count; k += 3) { const t = { a: at(k), b: at(k + 1), c: at(k + 2) }, xs = [t.a.x, t.b.x, t.c.x], zs = [t.a.z, t.b.z, t.c.z]; for (let x = c(Math.min(...xs)); x <= c(Math.max(...xs)); x++) for (let z = c(Math.min(...zs)); z <= c(Math.max(...zs)); z++) { const key = x * 1000 + z; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(t); } } } return cells; }
 /** The same roofs, grown to towers and sunk into the haze, so the world goes on without pulling the eye. */
 function skyline() {
   const list = [], up = new THREE.Vector3(0, 1, 0); let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, tone = new THREE.Color();

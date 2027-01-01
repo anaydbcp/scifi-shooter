@@ -1,5 +1,5 @@
 // Numbers both sides agree on. Change anything here that alters the simulation and bump VERSION.
-export const VERSION = 6;
+export const VERSION = 7;
 export const STEP = 1 / 60;          // one command covers this much time
 export const TICK_MS = 50;           // server tick
 export const INTERP_MS = 110;        // how far in the past other fighters are drawn
@@ -26,7 +26,7 @@ export const READY = { draw: .15, early: .12, settle: .2 };
 // bloom: what each shot adds to the spread, up to top, until the trigger rests. far, least: where damage stops falling, and at what share.
 export const WEAPONS = [
   { id: 'sniper', name: 'Sniper', dmg: 82, rate: 1.25, mag: 5, reload: 2.5, spread: .045, bloom: 0, top: 0, near: 200, far: 300, least: 1, zoom: 17, scope: true, kick: .05 },
-  { id: 'pistol', name: 'Pistol', dmg: 24, rate: .17, mag: 12, reload: 1.15, spread: .004, bloom: .005, top: .025, near: 22, far: 50, least: .55, zoom: 54, kick: .014 },
+  { id: 'pistol', name: 'Pistol', dmg: 34, rate: .24, mag: 9, reload: 1.15, spread: .004, bloom: .007, top: .025, near: 22, far: 50, least: .55, zoom: 54, kick: .024 },
   { id: 'knife', name: 'Knife', dmg: 50, rate: .42, mag: 1, spread: 0, bloom: 0, top: 0, near: 200, far: 300, least: 1, zoom: 74, melee: true, kick: 0 },
 ];
 export const W = Object.fromEntries(WEAPONS.map((w, i) => [w.id, i]));

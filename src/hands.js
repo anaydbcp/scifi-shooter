@@ -6,6 +6,7 @@ import { kit, model } from './kit.js';
 import { GUNS } from './guns.js';
 import { Grip, Streak } from './knife.js';
 import { rig, facing, reach, face, fresh, path, dark, paint } from './actors.js';
+import { Spring } from './spring.js';
 import { WEAPONS, COLORS, TEAMS, MOVE, READY } from '../shared/config.js';
 
 const V = THREE.Vector3, at = (r, u, f) => new V(-r, u, f), X = new V(1, 0, 0), Y = new V(0, 1, 0), Z = new V(0, 0, 1), clamp01 = (x) => Math.max(0, Math.min(1, x)), smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); }, bump = (x, a, b) => (x <= a || x >= b ? 0 : Math.sin((x - a) / (b - a) * Math.PI)), part = (x, a, b) => smooth((x - a) / (b - a));
@@ -19,11 +20,15 @@ const HOLD = {
 const SWAP = { sniper: [[0, 0, 0], [.1, 1, 0], [.17, 1, 0], [.25, 1, .13], [.36, 2, .13], [.45, 2, .13], [.6, 1, .13], [.67, 1, 0], [.72, 1, 0], [.8, 0, 0], [1, 0, 0]], pistol: [[0, 0, 0], [.14, 1, .02], [.28, 2, .12], [.42, 2, .12], [.64, 1, .1], [.74, 1, 0], [.8, 1, 0], [.94, 0, 0], [1, 0, 0]] };
 const BOLT = [[0, 0, 0, 0], [.18, .035, .075, .02], [.3, .03, .095, .02], [.5, .035, .09, -.085], [.66, .03, .095, .02], [.78, .035, .075, .02], [1, 0, 0, 0]];   // right hand from the grip: right, up, ahead
 
+/** Radians of the walk for every metre: a foot comes down at each whole turn of pi. */
+export const STRIDE = Math.PI / 2.4;
 export class Hands {
   constructor() {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(58, 1, .01, 10); this.cam.rotation.y = Math.PI; this.sun = new THREE.DirectionalLight('#fff3df', 2.6); this.sky = new THREE.HemisphereLight('#e4ecff', '#8d8478', 1); this.rig = new THREE.Group(); this.scene.add(this.sun, this.sun.target, this.sky, this.rig);
-    this.slot = 0; this.draw = this.lit = 1; this.kick = this.land = this.step = this.breath = this.aim = this.air = this.pace = this.rush = this.climb = 0; this.shot = 9; this.way = [0, 1]; this.sway = [0, 0];
-    this.flash = new THREE.Group(); for (const [s, c, z] of [[.1, '#ff9a2e', 0], [.055, '#fff4d6', -.01]]) { const star = new THREE.Shape(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = (i % 2 ? .4 : 1) * s; star.lineTo(Math.cos(a) * r, Math.sin(a) * r); } const m = new THREE.Mesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); m.position.z = z; this.flash.add(m); } this.flash.visible = false; this.scene.add(this.flash); this.grip = new Grip(); this.streak = new Streak(this.scene);
+    this.slot = 0; this.draw = this.lit = 1; this.step = this.breath = this.aim = this.air = this.pace = this.rush = this.climb = 0; this.shot = 9; this.way = [0, 1]; this.stall = 0;
+    // The weapon hangs on springs: k how far a shot drives it back, and it lags behind when you start, stop, fall or land
+    this.k = new Spring(30, .5); this.twist = new Spring(26, .45); this.turn = new Spring(26, .5); this.drop = new Spring(21, .5); this.side = new Spring(24, .62); this.fore = new Spring(24, .62); this.fall = new Spring(20, .7); this.sway = [0, 0];
+    this.flash = new THREE.Group(); for (const [s, c, z] of [[.1, '#ff9a2e', 0], [.055, '#fff4d6', -.01]]) { const star = new THREE.Shape(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = (i % 2 ? .4 : 1) * s; star.lineTo(Math.cos(a) * r, Math.sin(a) * r); } const m = new THREE.Mesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); m.position.z = z; this.flash.add(m); } this.flash.visible = false; this.scene.add(this.flash); this.blaze = new THREE.PointLight('#ffb25a', 0, 3, 1.2); this.scene.add(this.blaze); this.grip = new Grip(); this.streak = new Streak(this.scene);
   }
   /** Take the arms off the character: keep only the triangles that follow arm and finger bones. */
   build() {
@@ -34,25 +39,29 @@ export class Hands {
   }
   dress({ color, team, teams }) { if (!this.b) this.build(); const c = teams ? TEAMS[team].color : COLORS[color]; for (const s of this.shells) s.material = paint(c); }
   hold(slot) { this.slot = slot; this.guns?.forEach((g, i) => { g.visible = i === slot; }); this.mags?.forEach((m) => { m.visible = false; }); this.mag = this.mags?.[slot]; this.streak.m.visible = false; }
-  swap(slot) { if (slot !== this.slot) { this.hold(slot); this.draw = 0; this.kick = 0; this.shot = 9; } }
-  fire() { this.kick = 1; this.shot = 0; this.flash.visible = true; this.flashT = .045; this.flash.rotation.z = Math.random() * 6; }
+  swap(slot) { if (slot !== this.slot) { this.hold(slot); this.draw = 0; this.k.stop(); this.twist.stop(); this.shot = 9; } }
+  fire(big) { this.k.w = big ? 17 : 30; this.k.hit(1); this.twist.hit((Math.random() < .5 ? -1 : 1) * (.6 + Math.random() * .4)); this.turn.hit(Math.random() * 2 - 1); this.shot = 0; this.flash.visible = true; this.flashT = big ? .06 : .045; this.flash.rotation.z = Math.random() * 6; this.size = .85 + Math.random() * .4; this.blaze.intensity = big ? 9 : 5; }
+  /** Weight coming down: 1 is a hard landing. */
+  thud(n) { this.drop.hit(n); }
+  /** The blade meets something and sticks for an instant. */
+  bite() { this.stall = .075; this.twist.hit(.5); }
   dash() { this.rush = 1; }
   /** One thing the knife does: 'slash', 'parry' or 'clash'. */
-  act(what) { if (what === 'slash') { this.side = this.side ? 0 : 1; what += this.side; this.streak.go(this.side, [0, -.16, -.06]); } this.grip.go(what); this.jolt = what === 'clash' ? 1 : 0; }
+  act(what) { if (what === 'slash') { this.hand = this.hand ? 0 : 1; what += this.hand; this.streak.go(this.hand, [0, -.16, -.06]); } this.grip.go(what); this.jolt = what === 'clash' ? 1 : 0; }
   look(dx, dy) { this.sway[0] = Math.max(-.016, Math.min(.016, this.sway[0] + dx * .08)); this.sway[1] = Math.max(-.013, Math.min(.013, this.sway[1] + dy * .08)); }
 
   /** p: the predicted fighter. speed: metres a second. sun: where it stands, lit: does it reach us. */
   update(dt, p, speed, yaw, sun, lit) {
     const slot = p.guns[p.slot], g = WEAPONS[slot], id = g.id, H = HOLD[id], G = GUNS[id], R = this.R, b = this.b, to = (k, t, r) => { this[k] += (t - this[k]) * Math.min(1, dt * r); }; this.swap(slot);
-    to('aim', p.aim ? 1 : 0, 30); to('air', p.ground ? 0 : 1, 22); to('pace', p.ground && p.dash <= 0 ? Math.min(1, speed / MOVE.run) : 0, 24); to('lit', lit ? 1 : 0, 6); this.draw = Math.min(1, this.draw + dt / READY.draw); this.kick = Math.max(0, this.kick - dt * (g.scope ? 4.6 : 11)); this.shot += dt; this.land = Math.max(0, this.land - dt * 9); for (const i of [0, 1]) this.sway[i] *= Math.exp(-dt * 30); if (p.ground && p.dash <= 0) this.step += dt * speed * 1.5; this.rush = Math.max(0, this.rush - dt * 5); this.climb = p.vault > 0 ? 1 : Math.max(0, this.climb - dt * 7); if (p.dash > 0) { const s = Math.sin(yaw), c = Math.cos(yaw), v = Math.hypot(p.vx, p.vz) || 1; this.way = [(p.vz * s - p.vx * c) / v, (p.vx * s + p.vz * c) / v]; } this.breath += dt;
+    to('aim', p.aim ? 1 : 0, 30); to('air', p.ground ? 0 : 1, 22); to('pace', p.ground && p.dash <= 0 ? Math.min(1, speed / MOVE.run) : 0, 24); to('lit', lit ? 1 : 0, 6); this.draw = Math.min(1, this.draw + dt / READY.draw); this.shot += dt; const vs = Math.sin(yaw), vc = Math.cos(yaw), run = p.dash > 0 ? 0 : 1 / MOVE.run; this.side.update(dt, (p.vz * vs - p.vx * vc) * run); this.fore.update(dt, (p.vx * vs + p.vz * vc) * run); this.fall.update(dt, p.ground ? 0 : Math.max(-1, Math.min(1, p.vy / 11))); this.drop.update(dt); this.twist.update(dt); this.turn.update(dt); this.blaze.intensity = Math.max(0, this.blaze.intensity - dt * 90); for (const i of [0, 1]) this.sway[i] *= Math.exp(-dt * 30); if (p.ground && p.dash <= 0) this.step += dt * speed * STRIDE; this.rush = Math.max(0, this.rush - dt * 5); this.climb = p.vault > 0 ? 1 : Math.max(0, this.climb - dt * 7); if (p.dash > 0) { const s = Math.sin(yaw), c = Math.cos(yaw), v = Math.hypot(p.vx, p.vz) || 1; this.way = [(p.vz * s - p.vx * c) / v, (p.vx * s + p.vz * c) / v]; } this.breath += dt;
     const calm = 1 - this.aim * .85, walk = this.pace * calm, load = p.load > 0 ? clamp01(1 - p.load / g.reload) : 0, drawn = smooth(this.draw), sx = this.sway[0] * calm, sy = this.sway[1] * calm;
     // ---- the weapon
-    const pos = H.gun.clone().lerp(H.aim, this.aim), e = new THREE.Euler(0, 0, 0, 'YXZ'); pos.x -= Math.sin(this.step) * .006 * walk + sx; pos.y += -Math.abs(Math.cos(this.step)) * .008 * walk + Math.sin(this.breath * 1.7) * .001 * calm + sy - (1 - drawn) * .34 - Math.sin(this.land * Math.PI) * .02 + this.air * .006; e.y = -sx * 1.5; e.x = -sy * 1.3 + (1 - drawn) * .9; e.z = sx * 2;
+    const pos = H.gun.clone().lerp(H.aim, this.aim), e = new THREE.Euler(0, 0, 0, 'YXZ'); pos.x -= Math.cos(this.step) * .009 * walk + sx - this.side.x * .014 * calm; pos.z -= this.fore.x * .016 * calm; pos.y += (Math.abs(Math.sin(this.step)) - .6) * .015 * walk - this.fall.x * .026 * calm + Math.sin(this.breath * 1.7) * .001 * calm + sy - (1 - drawn) * .34 - this.drop.x * .05 * (.35 + calm * .65) + this.air * .006; e.y = -sx * 1.5; e.x = -sy * 1.3 + (1 - drawn) * .9 + this.drop.x * .1 * calm + this.fall.x * .05 * calm; e.z = sx * 2 + this.side.x * .045 * calm;
     // a dash leaves the gun behind for an instant, then snaps it back
     const d = this.rush * this.rush; pos.x += this.way[0] * d * .05; pos.z -= this.way[1] * d * .075; pos.y -= d * .03; e.x += this.way[1] * d * .16; e.z += this.way[0] * d * .22;
     // climbing takes the weapon down and across for a moment
     const c = smooth(this.climb); pos.y -= c * .11; pos.x += c * .05; e.z += c * .55; e.x += c * .25;
-    const k = this.kick * this.kick; pos.z -= k * (g.scope ? .09 : .055) * (1 - this.aim * .4); pos.y += k * .01; e.x -= k * (g.scope ? .1 : .2) * (1 - this.aim * .55);
+    const k = this.k.update(dt), held = 1 - this.aim * .5; pos.z -= k * (g.scope ? .15 : .075) * held; pos.y += k * (g.scope ? .012 : .016) * held; e.x -= k * (g.scope ? .17 : .34) * (1 - this.aim * .62); e.z += this.twist.x * (g.scope ? .07 : .11) * held; e.y += this.turn.x * .04 * held;
     if (g.melee) { this.knife(dt, p, pos, e, H); return this.shine(sun, lit, yaw); }
     let bolt = 0, hand = 0, out = 0, wrist; if (load > 0) { [hand, out] = path(SWAP[id], load); const tip = part(load, 0, .12) * (1 - part(load, id === 'sniper' ? .72 : .84, id === 'sniper' ? .84 : 1)), push = bump(load, .62, .76); if (id === 'sniper') { e.z += tip * .5; e.x -= tip * .24; pos.y += tip * .05 + push * .02; pos.x += tip * .03; pos.z += tip * .03; if (load > .8) bolt = (load - .8) / .2; } else { e.z += tip * .42; e.x -= tip * .5; e.y += tip * .3; pos.y += tip * .05 + push * .022; pos.x += tip * .05; } }
     else if (g.scope && this.shot > .26 && this.shot < 1.1) bolt = (this.shot - .26) / .84;
@@ -70,12 +79,12 @@ export class Hands {
     grab('l', p0, q0, LH);
     // the magazine sits in the gun, or travels with the hand
     const moving = load > 0 && out > .001 && hand < 1.98; this.mag.visible = G.clip ? !(load > .36 && load < .45) : moving; const seat = G.clip ? new V(0, 0, 0) : new V(0, .01, -.11), s = G.clip ? 1 : .55; this.mag.scale.setScalar(s); if (hand > 1) { this.mag.position.copy(p0).sub(new V(...G.well).add(new V(.012, -.045, 0)).applyQuaternion(Q)).add(seat.applyQuaternion(Q)); } else this.mag.position.copy(seat.add(new V(0, -out, 0)).applyQuaternion(Q)).add(pos); this.mag.quaternion.copy(Q);
-    this.muzzle = new V(...G.muzzle).applyQuaternion(gun.quaternion).add(gun.position); if (this.flash.visible) { this.flashT -= dt; if (this.flashT <= 0) this.flash.visible = false; this.flash.position.copy(this.muzzle); this.flash.scale.setScalar(g.scope ? 1.7 : .9); }
+    this.muzzle = new V(...G.muzzle).applyQuaternion(gun.quaternion).add(gun.position); if (this.flash.visible) { this.flashT -= dt; if (this.flashT <= 0) this.flash.visible = false; this.flash.position.copy(this.muzzle); this.flash.scale.setScalar((g.scope ? 2.2 : 1.1) * this.size * (1 - this.aim * .45)); } this.blaze.position.copy(this.muzzle);
     this.shine(sun, lit, yaw);
   }
   /** The right hand swings the knife, the left one is held ready. pos, e: how far walking and turning push them. */
   knife(dt, p, pos, e, H) {
-    const R = this.R, b = this.b, k = this.grip.update(dt, { stun: p.stun > 0 }), W = new THREE.Quaternion().setFromEuler(e), to = k.p.clone().applyQuaternion(W).add(pos), q = W.clone().multiply(k.q), gun = this.guns[this.slot]; this.streak.update(dt); this.jolt = Math.max(0, (this.jolt || 0) - dt * 6); to.z -= this.jolt * this.jolt * .07;
+    const R = this.R, b = this.b, slow = this.stall > 0 ? .06 : 1, k = this.grip.update(dt * slow, { stun: p.stun > 0 }), W = new THREE.Quaternion().setFromEuler(e), to = k.p.clone().applyQuaternion(W).add(pos), q = W.clone().multiply(k.q), gun = this.guns[this.slot]; this.stall = Math.max(0, this.stall - dt); this.streak.update(dt * slow); this.jolt = Math.max(0, (this.jolt || 0) - dt * 6); to.z -= this.jolt * this.jolt * .07;
     for (const [o, r] of this.still) o.quaternion.copy(r);
     const arm = (s, palm, face0, from, hint) => { const u = b['upperarm_' + s], w = R.hand[s].grip.clone().applyQuaternion(face0).negate().add(palm); u.position.copy(from); const d = w.clone().sub(from), l = d.length(); if (l > .5) u.position.addScaledVector(d, (l - .5) / l); fresh(u); fresh(b['lowerarm_' + s]); fresh(b['hand_' + s]); reach(u, b['lowerarm_' + s], b['hand_' + s], w, hint, 1); face(b['hand_' + s], face0); };
     arm('r', to, q.clone().multiply(R.fist), H.R, at(.5, -1, -.25)); gun.position.copy(to); gun.quaternion.copy(q);

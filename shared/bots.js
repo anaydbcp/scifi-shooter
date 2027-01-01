@@ -70,7 +70,7 @@ export class Brain {
     const off = Math.abs(wrap(yaw - cmd.yaw)) * Math.max(3, dist);
     if (g.melee) this.duel(p, e, game, cmd, foe, dist, off, dt);
     else if (foe && this.visible && this.seen > this.s.react && off < .9 && dist < 60) {
-      if (this.rest <= 0) { cmd.b |= B.fire; this.rest = g.rate + R() * .3; }
+      if (this.rest <= 0) { cmd.b |= B.fire; this.rest = g.rate + R() * .42; }
       if (g.scope && !this.leap) cmd.b |= B.aim;
     }
     // ---- not getting anywhere? Think again. And now and then a hop in a fight, where there is floor to land on

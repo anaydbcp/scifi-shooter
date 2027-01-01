@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../shared/game.js';
 import { World } from '../shared/world.js';
 import { fresh, copy, step, strike } from '../shared/fighter.js';
-import { B, MODES, BODY, TICK_MS, HP } from '../shared/config.js';
+import { B, MODES, BODY, TICK_MS, HP, WEAPONS, W, HEADSHOT } from '../shared/config.js';
 import { dice } from '../shared/fighter.js';
 
 const run = (g, seconds, each) => { for (let i = 0; i < seconds * 1000 / TICK_MS; i++) { g.tick(TICK_MS); const news = g.news(); each?.(JSON.parse(news(1)), i); } };
@@ -94,4 +94,7 @@ test('assists: enough harm before somebody else finishes it, unless it healed or
   up(); g.hurt(o, 40, b, 1); g.hurt(o, 60, c, 1); g.hurt(o, 30, a, 1); g.hurt(o, 99, a, 1); assert.equal(all(), '0,2,1'); assert.deepEqual(last()[6], [c.id, b.id], 'most harm first');
   up(); g.hurt(o, 60, b, 1); o.hp = o.max; g.tick(TICK_MS); g.hurt(o, 200, a, 1); assert.equal(all(), '0,2,1', 'it had healed');
   up(); g.hurt(o, 60, b, 1); g.leave(b.id); g.hurt(o, 200, a, 1); assert.deepEqual(last()[6], [], 'gone'); up(); g.hurt(o, 60, c, 1); g.kill(o, null, 1); assert.equal(c.assists, 1, 'nobody killed it'); assert.equal(g.board().rows.find((r) => r[0] === c.id)[4], 1); g.again(); assert.equal(c.assists, 0);
+});
+test('pistol: five shots to the body or three to the head, in about a second', () => {
+  const g = WEAPONS[W.pistol], shots = (k) => Math.ceil(HP / Math.round(g.dmg * k)); assert.equal(shots(1), 5); assert.equal(shots(HEADSHOT), 3); const t = (shots(1) - 1) * g.rate; assert.ok(t > .8 && t < 1.1, `${t}`);
 });
