@@ -16,8 +16,11 @@ const SLAB = {
   Platform_2x2: [2.67, 2.67, [-1.65, -7, -1.4, 1.5, -.4, 1.7]], Platform_2x1_Empty: [2.37, .97], Platform_1x1_Empty: [1.01, .97], Platform_2x2_Empty: [2.37, 2.32], Platform_4x1_Empty: [4.83, 1.22],
 };
 const WIDE = 1.35;   // the roofs are drawn and built this much bigger than the kit made them
-/** A flight of steps: n slabs from (x, z, y), each dx, dz and dy on from the last. */
-const steps = (n, x, z, y, dx, dz, dy) => Array.from({ length: n }, (_, i) => ['1x1_Empty', x + dx * i, z + dz * i, y + dy * i]);
+/** A flight of steps: n slabs from (x, z, y), each dx, dz and dy on from the last. Each is only as deep as the part
+ *  you tread on, up to where the next one begins, so that none of them cut into each other. The highest stays whole. */
+const steps = (n, x, z, y, dx, dz, dy) => Array.from({ length: n }, (_, i) => {
+  const at = [x + dx * i, z + dz * i], k = dx ? 0 : 1, half = SLAB.Platform_1x1_Empty[k] * WIDE, run = Math.abs(k ? dz : dx), down = -Math.sign((k ? dz : dx) * dy), part = [1, 1]; if (i !== (dy > 0 ? n - 1 : 0) && run < half * 2) { part[k] = run / half / 2; at[k] += down * (half - run / 2); } return ['1x1_Empty', ...at, y + dy * i, 0, part];
+});
 const ROOFS = {
   id: 'rooftops', name: 'Neon Rooftops', half: 34, deep: -15,
   // [model, x, z, height, quarter turns, 'once']
@@ -57,7 +60,7 @@ const ROOFS = {
     ['Light_Street_1', 12.6, 1.7, 0, 2], ['Light_Street_2', 29.2, -5.8, 2], ['Light_Street_1', -6, 29.4, -1.6, 2], ['Light_Street_2', -26.9, 26.2, .4], ['Light_Street_1', 25.2, 11.3, 4.4, 2],
   ],
   // Only to look at: [model, x, z, height, quarter turns]
-  signs: [['Sign_Corner_3', 6.75, 6.8, 3.1, 0], ['Sign_4', 4.3, 1.5, 2.3, 1], ['Antenna_1', 30, 6.3, 2], ['Antenna_1', 27.8, 21.6, 6.8], ['Antenna_2', 6, 29.4, -.4]],
+  signs: [['Sign_Corner_3', 6.8, -6.75, 3.1, 1], ['Sign_4', 4.3, 1.5, 2.3, 1], ['Antenna_1', 30, 6.3, 2], ['Antenna_1', 27.8, 21.6, 6.8], ['Antenna_2', 6, 29.4, -.4]],
   pads: [['health', 15.4, 20.6, 1.6], ['health', -25, 20.4, .4], ['health', -2.6, 0, 4.6]],
   // Launch pads: [x, z, height, where you land: x, z, height]
   lifts: [[5.4, 28.2, -1.6, 15.1, 18.4, 1.6], [28.4, 5, 2, 28.2, 17.6, 6.8], [-17.2, 25.4, .4, -3.4, 4.6, 4.6]],
@@ -79,7 +82,7 @@ export const RAIL = 2;   // the seventh number of a box that stops people who ha
 export function furnish(map) {
   const parts = [], boxes = [], pads = [], lifts = [], both = (list, f) => { for (const e of list) { f(e, 1); if (e.at(-1) !== 'once') f(e, -1); } };
   const put = (m, x, y, z, q = 0, o = {}) => { parts.push({ m, x, y, z, q, ...o }); return { x, y, z, q }; };
-  both(map.slabs, ([kind, x, z, y, q = 0], s) => { const m = `Platform_${kind}`, [w, d, block] = SLAB[m], at = put(m, x * s, y, z * s, s > 0 ? q : q + 2 & 3, { edge: y, k: WIDE }), big = (b) => b.map((v) => v * WIDE); boxes.push(place(big([-w, -.5, -d, w, 0, d]), at)); if (block) boxes.push(place(big(block), at)); });
+  both(map.slabs, ([kind, x, z, y, q = 0, part], s) => { const m = `Platform_${kind}`, [W, D, block] = SLAB[m], [pw, pd] = Array.isArray(part) ? part : [1, 1], w = W * pw, d = D * pd, at = put(m, x * s, y, z * s, s > 0 ? q : q + 2 & 3, { edge: y, k: WIDE, ...(pw * pd < 1 && { s: [WIDE * pw, WIDE, WIDE * pd] }) }), big = (b) => b.map((v) => v * WIDE); boxes.push(place(big([-w, -.5, -d, w, 0, d]), at)); if (block) boxes.push(place(big(block), at)); });
   both(map.props, ([m, x, z, y, q = 0], s) => {
     if (s < 0) q = q + 2 & 3; if (/^Wall/.test(m)) { const [ax, az] = turn(0, .15, q); for (const k of [1, -1]) put(m.replace('Wall', 'Sign'), x * s + ax * k, y + .569 * SIGN, z * s + az * k, k > 0 ? q : q + 2 & 3, { k: SIGN }); return boxes.push(place(WALL, { x: x * s, y, z: z * s, q })); }
     const low = m === 'AC_Stacked' ? 1.33 : 0, at = put(m, x * s, y + low, z * s, q); for (const b of SOLID[m] || [SIZE[m]]) boxes.push(place(b, at)); });
@@ -94,7 +97,7 @@ export function furnish(map) {
 }
 /** Where a rail is needed: along every stretch of edge that you could walk off with nothing below you. */
 function rails(map, boxes) {
-  const out = [], tops = []; for (const [kind, x, z, y, q = 0, once] of map.slabs) for (const k of once ? [1] : [1, -1]) { const [w, d] = SLAB[`Platform_${kind}`], [a, b] = q & 1 ? [d, w] : [w, d]; tops.push({ step: kind === '1x1_Empty', x: x * k, z: z * k, y, a: a * WIDE, b: b * WIDE }); }
+  const out = [], tops = []; for (const [kind, x, z, y, q = 0, more] of map.slabs) for (const k of more === 'once' ? [1] : [1, -1]) { const [pw, pd] = Array.isArray(more) ? more : [1, 1], [W, D] = SLAB[`Platform_${kind}`], w = W * pw, d = D * pd, [a, b] = q & 1 ? [d, w] : [w, d]; tops.push({ step: kind === '1x1_Empty', x: x * k, z: z * k, y, a: a * WIDE, b: b * WIDE }); }
   const over = (t, x, z) => Math.abs(x - t.x) < t.a && Math.abs(z - t.z) < t.b, wall = (x, y, z) => boxes.some((b) => x > b[0] - .25 && x < b[3] + .25 && z > b[2] - .25 && z < b[5] + .25 && b[1] < y + .6 && b[4] > y + 1.6);
   for (const t of tops) for (let q = 0; q < 4; q++) {
     const [ux, uz] = turn(1, 0, q), [nx, nz] = turn(0, 1, q), half = q & 1 ? t.b : t.a, deep = (q & 1 ? t.a : t.b) - .12, N = Math.round(half * 20); let from = null;
