@@ -1,37 +1,54 @@
-// The front page and the pause sheet.
-import { COLORS, SKINS, WEAPONS, PRIMARIES, SIDEARMS, MODES } from '../shared/config.js';
+// The front page, the settings and the pause sheet.
+import { MODES } from '../shared/config.js';
 import { save, keep } from './save.js';
 import { $, esc } from './hud.js';
-import { sound, wake, loud } from './audio.js';
-const LOOKS = ['Soldier', 'Raider', 'Hazmat'], BLURB = { ffa: 'Everyone for themselves. First to 25.', tdm: 'Blue against red. First to 50.', survival: 'Hold the yard together, wave after wave.' };
-const arms = () => `<div class="row"><span>Main gun</span><div class="seg" data-k="primary">${PRIMARIES.map((w) => `<button data-v="${w}" class="${save.primary === w ? 'on' : ''}">${WEAPONS[w].name}</button>`).join('')}</div></div><div class="row"><span>Sidearm</span><div class="seg" data-k="side">${SIDEARMS.map((w) => `<button data-v="${w}" class="${save.side === w ? 'on' : ''}">${WEAPONS[w].name}</button>`).join('')}</div></div>`;
-const sets = () => `<label class="row"><span>Look speed</span><input type="range" data-s="sens" min=".2" max="3" step=".05" value="${save.sens}"></label><label class="row"><span>Volume</span><input type="range" data-s="volume" min="0" max="1" step=".05" value="${save.volume}"></label><label class="row"><span>Field of view</span><input type="range" data-s="fov" min="55" max="95" step="1" value="${save.fov}"></label><div class="row"><span>Graphics</span><div class="seg" data-k="quality">${['low', 'high'].map((q) => `<button data-v="${q}" class="${save.quality === q ? 'on' : ''}">${q === 'low' ? 'Fast' : 'Full'}</button>`).join('')}</div></div><label class="row"><span>Invert up and down</span><input type="checkbox" data-s="invert" ${save.invert ? 'checked' : ''}></label>`;
-const KEYS = 'W A S D move,Shift sprint,Space jump,Left click shoot,Right click aim,R reload,G grenade,1 to 4 or wheel change gun,V knife,Tab scores,Enter chat,H wave'.split(',').map((k) => { const m = k.match(/^(W A S D|Left click|Right click|1 to 4 or wheel|\S+) (.+)$/); return `<li><kbd>${m[1]}</kbd>${m[2]}</li>`; }).join('');
-let hooks = {}, mode = 'ffa', tab = 'play', online = true, typed = '', told = '';
+import { sound, wake } from './audio.js';
+// What each quality preset sets; render scale and shadows can still be changed on their own afterwards.
+const PRESETS = { low: { scale: .65, shadows: false }, medium: { scale: .85, shadows: true }, high: { scale: 1, shadows: true } };
+const SHOW = { scale: (v) => `${Math.round(v * 100)}%`, fov: (v) => `${v}°`, sens: (v) => v.toFixed(2) };
+const range = (k, label, min, max, step) => `<label class="row"><span>${label}</span><input type="range" data-s="${k}" min="${min}" max="${max}" step="${step}" value="${save[k]}"><output>${SHOW[k](save[k])}</output></label>`;
+const pick = (k, label, list) => `<div class="row"><span id="l-${k}">${label}</span><div class="seg" role="group" aria-labelledby="l-${k}">${list.map(([v, n]) => `<button data-set="${k}" data-v="${v}" aria-pressed="${String(save[k]) === v}">${n}</button>`).join('')}</div></div>`;
+const sets = () => `<div class="sets">${range('sens', 'Sensitivity', .2, 3, .05)}${pick('quality', 'Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])}${range('scale', 'Render scale', .5, 1, .05)}${pick('shadows', 'Shadows', [['true', 'On'], ['false', 'Off']])}${range('fov', 'Field of view', 55, 95, 1)}</div>`;
+const KEYS = [['WASD', 'move'], ['Shift', 'sprint'], ['C', 'crouch'], ['R', 'reload'], ['1 2 3', 'weapons']].map(([k, n]) => `<span><kbd>${k}</kbd>${n}</span>`).join('');
+let hooks = {}, mode = 'ffa', page = 'play', friends = false, invite = '', typed = '', told = '';
 
 export function wire(h) {
   hooks = h; for (const root of [$('#menu'), $('#pause')]) {
     root.addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return; wake(); sound.click(); const seg = b.closest('.seg'); if (seg) { const k = seg.dataset.k, v = b.dataset.v; if (k === 'net') { online = v === '1'; menu(); return; } save[k] = typeof save[k] === 'number' ? +v : v; keep(); for (const o of seg.children) o.classList.toggle('on', o === b); if (k === 'quality') hooks.quality(); if (k === 'primary' || k === 'side') hooks.arms(); return; }
-      const d = b.dataset; if (d.mode) { mode = d.mode; menu(); } else if (d.tab) { tab = d.tab; menu(); } else if (d.color) { save.color = +d.color; keep(); menu(); hooks.look(); } else if (d.skin) { save.skin = (save.skin + +d.skin + SKINS.length) % SKINS.length; keep(); menu(); hooks.look(); } else if (d.go === 'play') hooks.play({ mode, online }); else if (d.go === 'host') hooks.play({ mode, online: true, room: code(mode) }); else if (d.go === 'join') joinCode(); else if (d.go === 'resume') hooks.resume(); else if (d.go === 'leave') hooks.leave(); else if (d.go === 'copy') { const t = invite(b.dataset.code); (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => { b.textContent = 'Link copied'; }, () => { b.textContent = t; }); } else if (d.go === 'full') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => { });
+      const b = e.target.closest('button'); if (!b) return; wake(); sound.click?.(); const d = b.dataset;
+      if (d.set) choose(root, d.set, d.v); else if (d.mode) { mode = d.mode; menu(); } else GO[d.go]?.(b);
     });
-    root.addEventListener('input', (e) => { const t = e.target, k = t.dataset.s; if (t.id === 'code') { typed = t.value; return; } if (t.id === 'name') { save.name = t.value.slice(0, 14); keep(); return; } if (!k) return; save[k] = t.type === 'checkbox' ? t.checked : +t.value; keep(); if (k === 'volume') loud(); });
-    root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'code') joinCode(); else if (e.key === 'Enter' && e.target.id === 'name') e.target.blur(); });
+    root.addEventListener('input', (e) => { const t = e.target, k = t.dataset.s; if (t.id === 'code') typed = t.value; else if (t.id === 'name') { save.name = t.value.slice(0, 14); keep(); } else if (k) { save[k] = +t.value; keep(); t.nextElementSibling.textContent = SHOW[k](save[k]); if (k === 'fov') hooks.quality(); } });
+    root.addEventListener('change', (e) => { if (e.target.dataset.s === 'scale') hooks.quality(); });
+    root.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; if (e.target.id === 'code') join(); else if (e.target.id === 'name') e.target.blur(); });
   }
 }
-const code = (m) => MODES[m].letter + Array.from(crypto.getRandomValues(new Uint8Array(4)), (v) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v % 32]).join('');
-export const invite = (c) => `${location.origin}${location.pathname}?room=${c}`;
-function joinCode() { const c = $('#code').value.trim().toUpperCase(); if (!/^[FTS][A-Z0-9]{4}$/.test(c)) { note('Room codes are five letters and numbers, like F7K2M.'); return; } hooks.play({ mode: Object.values(MODES).find((m) => m.letter === c[0]).id, online: true, room: c }); }
-export function invited(c) { typed = c; menu(`You're invited to room ${c}. Pick your look, then press Join.`); }
-export function note(text) { told = text; const n = $('#menu .note'); if (n) { n.textContent = text; n.hidden = !text; } }
-
-export function menu(message) {
-  if (message !== undefined) told = message; message = told;
-  const m = $('#menu'), keepName = document.activeElement?.id; m.hidden = false; const career = save.games ? `<p class="career">${save.kills} kills, ${save.wins} ${save.wins === 1 ? 'win' : 'wins'}${save.wave ? `, best wave ${save.wave}` : ''}</p>` : '';
-  m.innerHTML = `<section class="sheet"><h1>Toon <br>Shooter</h1><nav>${[['play', 'Play'], ['arms', 'Loadout'], ['sets', 'Settings'], ['keys', 'Controls']].map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</nav><p class="note" ${message ? '' : 'hidden'}>${esc(message || '')}</p>
-  ${tab === 'play' ? `<div class="modes">${Object.values(MODES).map((o) => `<button data-mode="${o.id}" class="${mode === o.id ? 'on' : ''}"><b>${o.name}</b><span>${BLURB[o.id]}</span></button>`).join('')}</div><div class="row"><span>Play</span><div class="seg" data-k="net"><button data-v="1" class="${online ? 'on' : ''}">Online</button><button data-v="0" class="${online ? '' : 'on'}">Offline with bots</button></div></div>${online ? '' : `<div class="row"><span>Bots</span><div class="seg" data-k="skill">${['easy', 'normal', 'hard'].map((s) => `<button data-v="${s}" class="${save.skill === s ? 'on' : ''}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div></div>`}<button class="go" data-go="play">Play</button>${online ? `<div class="friends"><button data-go="host">Open a private room</button><input id="code" maxlength="5" placeholder="Room code" aria-label="Room code" autocomplete="off" spellcheck="false" value="${esc(typed)}"><button data-go="join">Join</button></div>` : ''}${career}` : tab === 'arms' ? `<div class="list">${arms()}</div><p class="tip">Rocket launchers, grenade launchers and short cannons wait on the glowing rings in the yard.</p>` : tab === 'sets' ? `<div class="list">${sets()}<div class="row"><span>Full screen</span><div class="seg"><button data-go="full">Switch</button></div></div></div>` : `<ul class="keys">${KEYS}</ul>`}</section>
-  <section class="who"><input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" value="${esc(save.name)}" autocomplete="off" spellcheck="false"><div class="skin"><button data-skin="-1" aria-label="Previous character">&#9664;</button><b>${LOOKS[save.skin]}</b><button data-skin="1" aria-label="Next character">&#9654;</button></div><div class="colors">${COLORS.map((c, i) => `<button data-color="${i}" style="background:${c}" class="${save.color === i ? 'on' : ''}" aria-label="Colour ${i + 1}"></button>`).join('')}</div></section><footer>Models by Quaternius, CC0</footer>`;
-  if (keepName === 'name') $('#name').focus();
+const GO = {
+  play: () => hooks.play(invite ? { mode, online: true, room: invite } : { mode, online: true }), offline: () => hooks.play({ mode, online: false }), join, resume: () => hooks.resume(), leave: () => hooks.leave(),
+  host: () => hooks.play({ mode, online: true, room: MODES[mode].letter + Array.from(crypto.getRandomValues(new Uint8Array(4)), (v) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v % 32]).join('') }),
+  friends: () => { friends = true; menu(); $('#code').focus(); }, other: () => { invite = ''; menu(); }, sets: () => { page = 'sets'; menu(); $('#menu [data-go=back]').focus(); }, back: () => { page = 'play'; menu(); $('#menu [data-go=sets]').focus(); },
+  copy: (b) => { const t = `${location.origin}${location.pathname}?room=${b.dataset.code}`; (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => { b.textContent = 'Link copied'; }, () => { b.textContent = t; }); },
+};
+function choose(root, k, v) {
+  save[k] = k === 'shadows' ? v === 'true' : v; if (k === 'quality') Object.assign(save, PRESETS[v]); keep(); hooks.quality();
+  for (const b of root.querySelectorAll('[data-set]')) b.setAttribute('aria-pressed', String(save[b.dataset.set]) === b.dataset.v); const s = root.querySelector('[data-s=scale]'); s.value = save.scale; s.nextElementSibling.textContent = SHOW.scale(save.scale);
 }
-export const hideMenu = () => { $('#menu').hidden = true; };
-export function pause(on, { code = '', online = false } = {}) { const p = $('#pause'); p.hidden = !on; if (!on) return; p.innerHTML = `<section class="sheet"><h2>${online ? 'Menu' : 'Paused'}</h2><button class="go" data-go="resume">Back to the fight</button>${code ? `<div class="room"><span>Room <b>${code}</b></span><button data-go="copy" data-code="${code}">Copy invite link</button></div>` : ''}<div class="list">${arms()}${sets()}</div><p class="tip">A new gun is yours the next time you drop in.</p><button class="leave" data-go="leave">Leave the match</button></section>`; }
+function join() { const c = $('#code').value.trim().toUpperCase(); if (!/^[FT][A-Z0-9]{4}$/.test(c)) { $('#bad').hidden = false; $('#code').focus(); return; } hooks.play({ mode: modeOf(c), online: true, room: c }); }
+const modeOf = (c) => Object.values(MODES).find((m) => m.letter === c[0]).id;
+export function invited(c) { invite = c; mode = modeOf(c); menu(); }
+
+/** Show the front page. A message means the server let us down, so it comes with a way to play offline. */
+export function menu(message) {
+  if (message !== undefined) { told = message; if (told) page = 'play'; } const m = $('#menu'), at = m.contains(document.activeElement) ? document.activeElement : null; m.hidden = false;
+  m.innerHTML = page === 'sets' ? `<section class="sheet"><header><h2>Settings</h2><button class="quiet" data-go="back">Back</button></header>${sets()}</section>` : `<section class="sheet"><h1>Scifi Shooter</h1>
+  ${told ? `<div class="note" role="alert"><p>${esc(told)}</p><button data-go="offline">Play offline</button></div>` : ''}
+  <input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" value="${esc(save.name)}" autocomplete="off" spellcheck="false">
+  ${invite ? '' : `<div class="seg" role="group" aria-label="Mode">${Object.values(MODES).map((o) => `<button data-mode="${o.id}" aria-pressed="${mode === o.id}">${o.name}</button>`).join('')}</div>`}
+  <button class="go" data-go="play">${invite ? `Join room ${invite}` : 'Play'}</button>
+  ${friends && !invite ? `<div class="friends"><button data-go="host">Open a room</button><span>or</span><input id="code" maxlength="5" placeholder="Room code" aria-label="Room code" aria-describedby="bad" autocomplete="off" spellcheck="false" value="${esc(typed)}"><button data-go="join">Join</button></div><p id="bad" role="alert" hidden>Codes have five characters, like F7K2M.</p>` : ''}
+  <div class="more">${invite ? '<button class="quiet" data-go="other">Play something else</button>' : friends ? '' : '<button class="quiet" data-go="friends">Play with friends</button>'}<button class="quiet" data-go="sets">Settings</button></div>
+  <p class="keys">${KEYS}</p></section>`;
+  if (at) m.querySelector(at.id ? `#${at.id}` : at.dataset.mode ? `[data-mode=${at.dataset.mode}]` : `[data-go=${at.dataset.go}]`)?.focus();
+}
+export const hideMenu = () => { $('#menu').hidden = true; invite = told = ''; page = 'play'; };
+export function pause(on, { code = '', online = false } = {}) { const p = $('#pause'); p.hidden = !on; if (on) p.innerHTML = `<section class="sheet"><h2>${online ? 'Menu' : 'Paused'}</h2><button class="go" data-go="resume">Resume</button>${sets()}<div class="more">${code ? `<button class="quiet" data-go="copy" data-code="${code}">Copy invite link</button>` : ''}<button class="quiet" data-go="leave">Leave match</button></div></section>`; }

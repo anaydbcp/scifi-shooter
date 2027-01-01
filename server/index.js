@@ -1,16 +1,16 @@
-// Toon Shooter's server. Each Durable Object is one room running one Game; the Worker finds you a room.
+// Scifi Shooter's server. Each Durable Object is one room running one Game; the Worker finds you a room.
 import { DurableObject } from 'cloudflare:workers';
 import { Game } from '../shared/game.js';
-import { MODES, VERSION, TICK_MS, SKINS, COLORS, PRIMARIES, SIDEARMS } from '../shared/config.js';
+import { MODES, VERSION, TICK_MS } from '../shared/config.js';
 
 const HOME = /^https:\/\/anaydbcp\.github\.io$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-const ROOMS = 12, IDLE = 120000, CODE = /^[FTS][A-Z0-9]{4}$/;
+const ROOMS = 12, IDLE = 120000, CODE = /^[FT][A-Z0-9]{4}$/;
 const pick = (v, n, or = 0) => (Number.isInteger(+v) && +v >= 0 && +v < n ? +v : or);
 const clean = (v, n) => String(v ?? '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim().slice(0, n);
 
 export default {
   async fetch(req, env) {
-    const url = new URL(req.url); if (url.pathname === '/') return new Response('Toon Shooter server'); if (url.pathname !== '/play') return new Response('not found', { status: 404 });
+    const url = new URL(req.url); if (url.pathname === '/') return new Response('Scifi Shooter server'); if (url.pathname !== '/play') return new Response('not found', { status: 404 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 }); if (!HOME.test(req.headers.get('Origin') || '')) return new Response('not from here', { status: 403 });
     const ask = url.searchParams, go = (name) => env.ROOM.get(env.ROOM.idFromName(`v${VERSION}-${name}`)).fetch(req);
     // A refusal before the handshake is invisible to a browser, so reasons travel over an accepted socket
@@ -27,8 +27,8 @@ export class Room extends DurableObject {
 
   async fetch(req) {
     const ask = new URL(req.url).searchParams, code = ask.get('room'), mode = code ? Object.values(MODES).find((m) => m.letter === code[0]).id : ask.get('mode'); if (this.people.size >= MODES[mode].full) return new Response('full', { status: 503 });
-    if (!this.game) { this.game = new Game({ mode, map: (Math.random() * 2) | 0 }); this.last = Date.now(); this.timer = setInterval(() => this.tick(), TICK_MS); }
-    const [client, ws] = Object.values(new WebSocketPair()); ws.accept(); const e = this.game.join({ name: clean(ask.get('name'), 14) || 'Player', skin: pick(ask.get('skin'), SKINS.length), color: pick(ask.get('color'), COLORS.length), primary: PRIMARIES.includes(+ask.get('p')) ? +ask.get('p') : PRIMARIES[0], side: SIDEARMS.includes(+ask.get('s')) ? +ask.get('s') : SIDEARMS[0] });
+    if (!this.game) { this.game = new Game({ mode, online: true, map: (Math.random() * 2) | 0 }); this.last = Date.now(); this.timer = setInterval(() => this.tick(), TICK_MS); }
+    const [client, ws] = Object.values(new WebSocketPair()); ws.accept(); const e = this.game.join({ name: clean(ask.get('name'), 14) || 'Player' });
     const q = { ws, id: e.id, budget: 80, at: Date.now(), active: Date.now(), heard: Date.now(), said: 0 }; this.people.set(ws, q); this.tell(ws, JSON.stringify({ ...this.game.hello(e.id), code: code || '' }));
     ws.addEventListener('message', (m) => this.hear(q, m.data)); ws.addEventListener('close', () => this.gone(q)); ws.addEventListener('error', () => this.gone(q)); return new Response(null, { status: 101, webSocket: client });
   }
@@ -38,8 +38,6 @@ export class Room extends DurableObject {
     if (!this.people.has(q.ws)) return; const now = Date.now(); q.budget = Math.min(120, q.budget + (now - q.at) * .06); q.at = q.heard = now; if (--q.budget < 0) return this.drop(q, 'busy'); if (typeof data !== 'string' || data.length > 2500) return; let m; try { m = JSON.parse(data); } catch { return; } if (!m || typeof m !== 'object') return;
     if (m.t === 'i') { if (Array.isArray(m.c) && m.c.some((c) => Array.isArray(c) && (c[1] || c[2] || c[5]))) q.active = now; this.game.input(q.id, m.c, m.n); }
     else if (m.t === 'p') this.tell(q.ws, JSON.stringify({ t: 'p', c: +m.c || 0 }));
-    else if (m.t === 'load') this.game.load(q.id, m.p, m.s);
-    else if (m.t === 'say') { const text = clean(m.m, 90); if (text && now - q.said > 700) { q.said = now; this.game.events.push(['say', q.id, text]); } }
   }
   tick() {
     // Timers wobble, so count whole ticks owed instead of trusting one call to mean one tick

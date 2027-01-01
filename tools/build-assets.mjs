@@ -1,79 +1,59 @@
-// Turns the raw Quaternius glTF files into what the game ships:
-//   public/models/*.glb    compact models
-//   shared/colliders.js    collision boxes measured from the real meshes
-// Usage: node tools/build-assets.mjs <folder holding Characters/ Environment/ Guns/>
-import { readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+// Turns the raw Quaternius packs into public/models/kit.glb, one named node per model, and measures
+// the props for shared/colliders.js.
+// Usage: node tools/build-assets.mjs <folder holding scene/*.obj, guns/*.gltf and parts/*.gltf>
+//   scene  Ultimate Modular Sci-Fi     guns, parts  Sci-Fi Modular Guns
+import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { NodeIO } from '@gltf-transform/core';
+import { Document, NodeIO } from '@gltf-transform/core';
 import { KHRONOS_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, prune, resample, quantize, mergeDocuments, unpartition } from '@gltf-transform/functions';
+import { prune, quantize, dedup } from '@gltf-transform/functions';
+import { MeshoptSimplifier } from 'meshoptimizer';
 
-const raw = process.argv[2]; if (!raw) throw new Error('give the folder with the raw pack');
-const io = new NodeIO().registerExtensions(KHRONOS_EXTENSIONS);
-const out = new URL('../public/models/', import.meta.url).pathname; mkdirSync(out, { recursive: true });
-const r3 = (v) => Math.round(v * 1000) / 1000;
+import { MAPS, furnish } from '../shared/maps.js';
 
-for (const name of ['Soldier', 'Enemy', 'Hazmat']) {
-  const doc = await io.read(join(raw, 'Characters', `Character_${name}.gltf`));
-  await doc.transform(resample(), dedup(), prune(), quantize());
-  await io.write(join(out, `${name.toLowerCase()}.glb`), doc);
-}
+const raw = process.argv[2]; if (!raw) throw new Error('give the folder with the raw packs');
+const io = new NodeIO().registerExtensions(KHRONOS_EXTENSIONS), out = new URL('../public/models/', import.meta.url).pathname; mkdirSync(out, { recursive: true }); await MeshoptSimplifier.ready;
+const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene('kit'), mats = new Map(), colliders = {}, r3 = (v) => Math.round(v * 1000) / 1000;
+const PAINT = { Main: '#d5dbe3', DarkGrey: '#59626f', Accent: '#f0a437', DarkAccent: '#9a5a1a', Black: '#1e232b', Pipes: '#38404c', Light: '#ffffff', Glass: '#7fd0dd', GunWhite: '#e3e7ec', GunGrey: '#4c5460', GunBlack: '#20252c', GunMain: '#f08a24', GunGlass: '#54c8dc' };
+const linear = (h) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+const material = (name) => { if (!PAINT[name]) throw new Error(`no colour for ${name}`); if (!mats.has(name)) mats.set(name, doc.createMaterial(name).setBaseColorFactor([...linear(PAINT[name]), 1])); return mats.get(name); };
 
-// Everything static goes into one file, each model a named root node
-const all = (await import('@gltf-transform/core')).Document; const kit = new all(); const scene = kit.createScene('kit'); const colliders = {};
-const VOX = { Structure_1: .25, Structure_2: .25, Structure_3: .25, Structure_4: .25, Tank: .2, Debris_BrokenCar: .25, WaterTank_Platform: .25, WaterTank_Floor: .25, Pipes: .25, Sofa: .2, Sofa_Small: .2, Debris_Tires: .25 };
-for (const dir of ['Environment', 'Guns']) for (const f of readdirSync(join(raw, dir)).filter((n) => n.endsWith('.gltf')).sort()) {
-  const name = basename(f, '.gltf'), doc = await io.read(join(raw, dir, f)); const tris = triangles(doc);
-  let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const t of tris) for (const p of t) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
-  if (dir === 'Environment') colliders[name] = VOX[name] ? voxelise(tris, VOX[name]) : [[...lo, ...hi].map(r3)];
-  const map = mergeDocuments(kit, doc); const root = kit.createNode(name); scene.addChild(root);
-  for (const s of doc.getRoot().listScenes()) { const t = map.get(s); for (const c of t.listChildren()) { c.setName(`${name}_mesh`); root.addChild(c); } t.dispose(); }
-}
-for (const a of kit.getRoot().listAnimations()) a.dispose();
-await kit.transform(dedup(), prune(), quantize(), unpartition());
-await io.write(join(out, 'kit.glb'), kit);
-writeFileSync(new URL('../shared/colliders.js', import.meta.url), `// Made by tools/build-assets.mjs. Boxes are [x0, y0, z0, x1, y1, z1] in model space.\nexport const COLLIDERS = {\n${Object.entries(colliders).map(([k, v]) => `  ${k}: ${JSON.stringify(v)},`).join('\n')}\n};\n`);
-console.log(Object.entries(colliders).filter(([, v]) => v.length > 1).map(([k, v]) => `${k}:${v.length}`).join(' '));
-
-function triangles(doc) {
-  const res = [];
-  for (const node of doc.getRoot().listNodes()) {
-    const mesh = node.getMesh(); if (!mesh) continue; const m = node.getWorldMatrix();
-    for (const prim of mesh.listPrimitives()) {
-      const pos = prim.getAttribute('POSITION'), idx = prim.getIndices(), pts = [];
-      for (let i = 0; i < pos.getCount(); i++) { const [x, y, z] = pos.getElement(i, []); pts.push([m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]); }
-      for (let i = 0; i < idx.getCount(); i += 3) res.push([pts[idx.getScalar(i)], pts[idx.getScalar(i + 1)], pts[idx.getScalar(i + 2)]]);
-    }
+/** tris: [{ mat, p: [3 points], n: [3 normals] }] */
+function add(name, tris, keep = 1) {
+  const node = doc.createNode(name), mesh = doc.createMesh(name), by = new Map(); node.setMesh(mesh); scene.addChild(node); for (const t of tris) { if (!by.has(t.mat)) by.set(t.mat, []); by.get(t.mat).push(t); } let count = 0;
+  for (const [mat, list] of by) {
+    const seen = new Map(), pos = [], nor = []; let idx = []; for (const t of list) for (let i = 0; i < 3; i++) { const k = [...t.p[i], ...t.n[i]].map((v) => v.toFixed(3)).join(); if (!seen.has(k)) { seen.set(k, pos.length / 3); pos.push(...t.p[i]); nor.push(...t.n[i]); } idx.push(seen.get(k)); }
+    idx = idx.reduce((a, v, i) => (i % 3 === 2 ? (a.at(-1) !== a.at(-2) && a.at(-1) !== v && a.at(-2) !== v ? [...a, v] : a.slice(0, -2)) : (a.push(v), a)), []);
+    if (keep < 1 && idx.length > 150) { const [less] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(idx), new Float32Array(pos), 3, new Float32Array(nor), 3, [.25, .25, .25], null, Math.floor(idx.length * keep / 3) * 3, .012, ['LockBorder']); idx = [...less]; }
+    count += idx.length / 3; const acc = (type, a) => doc.createAccessor().setType(type).setArray(a).setBuffer(buffer); mesh.addPrimitive(doc.createPrimitive().setMaterial(material(mat)).setAttribute('POSITION', acc('VEC3', new Float32Array(pos))).setAttribute('NORMAL', acc('VEC3', new Float32Array(nor))).setIndices(acc('SCALAR', new Uint32Array(idx))));
   }
-  return res;
+  return count;
 }
+function obj(file) {
+  const V = [], N = [], res = []; let mat = ''; for (const l of readFileSync(file, 'utf8').split('\n')) { const w = l.trim().split(/\s+/); if (w[0] === 'v') V.push(w.slice(1, 4).map(Number)); else if (w[0] === 'vn') N.push(w.slice(1, 4).map(Number)); else if (w[0] === 'usemtl') mat = w[1]; else if (w[0] === 'f') { const c = w.slice(1).map((s) => { const [v, , n] = s.split('/').map(Number); return [V[v - 1], N[n - 1]]; }); for (let i = 1; i < c.length - 1; i++) res.push({ mat, p: [c[0][0], c[i][0], c[i + 1][0]], n: [c[0][1], c[i][1], c[i + 1][1]] }); } } return res;
+}
+async function gltf(file) {
+  const d = await io.read(file), res = []; for (const node of d.getRoot().listNodes()) { const m = node.getWorldMatrix(), mesh = node.getMesh(); if (!mesh) continue; for (const q of mesh.listPrimitives()) { const P = q.getAttribute('POSITION'), N = q.getAttribute('NORMAL'), I = q.getIndices(), pt = (i) => { const [x, y, z] = P.getElement(i, []); return [0, 1, 2].map((k) => m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]); }, nm = (i) => { const [x, y, z] = N.getElement(i, []), v = [0, 1, 2].map((k) => m[k] * x + m[4 + k] * y + m[8 + k] * z), l = Math.hypot(...v) || 1; return v.map((c) => c / l); }; for (let i = 0; i < I.getCount(); i += 3) { const a = [0, 1, 2].map((k) => I.getScalar(i + k)); res.push({ mat: `Gun${q.getMaterial().getName()}`, p: a.map(pt), n: a.map(nm), node: node.getName() }); } } } return res;
+}
+/** Cut everything above a height off. */
+function below(tris, h) {
+  const res = []; for (const t of tris) { let poly = t.p.map((p, i) => [p, t.n[i]]); const keep = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], A = a[0][1] <= h, B = b[0][1] <= h; if (A) keep.push(a); if (A !== B) { const k = (h - a[0][1]) / (b[0][1] - a[0][1]); keep.push([0, 1].map((j) => a[j].map((v, c) => v + (b[j][c] - v) * k))); } } for (let i = 1; i < keep.length - 1; i++) res.push({ mat: t.mat, p: [keep[0][0], keep[i][0], keep[i + 1][0]], n: [keep[0][1], keep[i][1], keep[i + 1][1]] }); } return res;
+}
+const box = (tris) => { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const t of tris) for (const p of t.p) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], p[k]); b[k + 3] = Math.max(b[k + 3], p[k]); } return b.map(r3); };
+/** Turn a gun (barrel along +x) to face +z, scale it to metres and put the grip on the origin. */
+const fit = (tris, s, grip) => tris.map((t) => ({ mat: t.mat, p: t.p.map(([x, y, z]) => [-(z - grip[2]) * s, (y - grip[1]) * s, (x - grip[0]) * s]), n: t.n.map(([x, y, z]) => [-z, y, x]) }));
+const move = (tris, d) => tris.map((t) => ({ ...t, p: t.p.map((p) => p.map((v, k) => v + d[k])) }));
 
-/** Fill the shape with small cubes, close its inside, then join the cubes into as few boxes as possible. */
-function voxelise(tris, s) {
-  const key = (x, y, z) => `${x},${y},${z}`, cells = new Map();
-  for (const [a, b, c] of tris) {
-    const len = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), n = Math.max(1, Math.ceil(Math.max(len(a, b), len(a, c), len(b, c)) / (s * .45)));
-    for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
-      const u = i / n, v = j / n, p = [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * u + (c[k] - a[k]) * v); if (p[1] < .02) p[1] = .02;
-      const k = key(...p.map((q) => Math.floor(q / s))), e = cells.get(k); if (e) for (let d = 0; d < 3; d++) { e[d] = Math.min(e[d], p[d]); e[d + 3] = Math.max(e[d + 3], p[d]); } else cells.set(k, [...p, ...p]);
-    }
-  }
-  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const k of cells.keys()) k.split(',').forEach((v, i) => { lo[i] = Math.min(lo[i], +v); hi[i] = Math.max(hi[i], +v); });
-  const outside = new Set(), todo = [[lo[0] - 1, lo[1] - 1, lo[2] - 1]]; outside.add(key(...todo[0]));
-  while (todo.length) { const p = todo.pop(); for (const [d, e] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) { const q = [...p]; q[d] += e; if (q[d] < lo[d] - 1 || q[d] > hi[d] + 1) continue; const k = key(...q); if (outside.has(k) || cells.has(k)) continue; outside.add(k); todo.push(q); } }
-  const full = (x, y, z) => x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2] && !outside.has(key(x, y, z));
-  const used = new Set(), boxes = []; const free = (x, y, z) => full(x, y, z) && !used.has(key(x, y, z));
-  const every = (b, f) => { for (let x = b[0]; x <= b[3]; x++) for (let y = b[1]; y <= b[4]; y++) for (let z = b[2]; z <= b[5]; z++) if (!f(x, y, z)) return false; return true; };
-  for (let y = lo[1]; y <= hi[1]; y++) for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[2]; z <= hi[2]; z++) {
-    if (!free(x, y, z)) continue; let best = null;
-    for (const order of [[0, 2, 1], [2, 0, 1], [1, 0, 2], [1, 2, 0]]) { const b = [x, y, z, x, y, z]; for (const d of order) for (;;) { const layer = [...b]; layer[d] = layer[d + 3] = b[d + 3] + 1; if (!every(layer, free)) break; b[d + 3]++; } const vol = (b[3] - b[0] + 1) * (b[4] - b[1] + 1) * (b[5] - b[2] + 1); if (!best || vol > best.vol) best = { b, vol }; }
-    const b = best.b; every(b, (i, j, k) => used.add(key(i, j, k))); const box = [b[0] * s, b[1] * s, b[2] * s, (b[3] + 1) * s, (b[4] + 1) * s, (b[5] + 1) * s];
-    // Pull a face in to where the mesh really is, as long as nothing leans on that face
-    for (let d = 0; d < 3; d++) for (const side of [0, 3]) {
-      const beyond = [...b]; beyond[d] = beyond[d + 3] = b[d + side] + (side ? 1 : -1); if (!every(beyond, (i, j, k) => !full(i, j, k))) continue;
-      const face = [...b]; face[d] = face[d + 3] = b[d + side]; let v = side ? -1e9 : 1e9; every(face, (i, j, k) => { const e = cells.get(key(i, j, k)); if (e) v = side ? Math.max(v, e[d + 3]) : Math.min(v, e[d]); return true; }); if (Math.abs(v) < 1e8) box[d + side] = v;
-    }
-    if (box[1] < .06) box[1] = 0; if (box[3] - box[0] > .02 && box[4] - box[1] > .02 && box[5] - box[2] > .02) boxes.push(box.map(r3));
-  }
-  return boxes;
-}
+// ---- the station: only what the map uses gets shipped
+const used = new Set([...MAPS.flatMap((m) => furnish(m)).flatMap((f) => [...f.parts, ...f.barrels].map((p) => p.m)), 'Details_X']);
+const HEAVY = { Props_Chest: .3, Props_ContainerFull: .35, Props_Crate: .42, Props_CrateLong: .4, Props_Pod: .6, Props_Capsule: .7, Door_Double: .6, Wall_2: .6, RoofTile_Vents: .5 }; const report = [];
+for (const f of readdirSync(join(raw, 'scene')).filter((n) => n.endsWith('.obj')).sort()) { const name = basename(f, '.obj'), tris = obj(join(raw, 'scene', f)); colliders[name] = box(tris); if (!used.has(name)) continue; const n = add(name, tris, HEAVY[name]); if (HEAVY[name]) report.push(`${name} ${tris.length}>${n}`); }
+add('Wall_Low', below(obj(join(raw, 'scene', 'Wall_Empty.obj')), 1.16)); add('Column_Low', below(obj(join(raw, 'scene', 'Column_3.obj')), 2.4));
+// ---- the guns: a long rifle with a scope from the parts set, a sidearm, a canister
+const rifle = await gltf(join(raw, 'guns', 'Sniper_1.gltf')), scope = await gltf(join(raw, 'parts', 'Scope_1.gltf')), sb = box(scope), rb = box(rifle); const top = rifle.flatMap((t) => t.p).filter((p) => p[0] > .1 && p[0] < .45).reduce((m, p) => Math.max(m, p[1]), 0);
+const RIFLE = { s: .54, grip: [-.15, .04, 0] }, whole = [...rifle.filter((t) => !t.node.startsWith('Magazine')), ...move(scope, [.28 - (sb[0] + sb[3]) / 2, top - sb[1] - .025, 0])]; add('Sniper', fit(whole, RIFLE.s, RIFLE.grip), .7); add('Sniper_Mag', fit(rifle.filter((t) => t.node.startsWith('Magazine')), RIFLE.s, RIFLE.grip));
+const hand = await gltf(join(raw, 'guns', 'Pistol_2.gltf')); add('Pistol', fit(hand, .36, [-.06, -.05, 0])); const nade = await gltf(join(raw, 'guns', 'Grenade.gltf')); add('Grenade', fit(nade, .46, [0, 0, 0]));
+for (const [n, t] of [['Sniper', fit(whole, RIFLE.s, RIFLE.grip)], ['Sniper_Mag', fit(rifle.filter((t) => t.node.startsWith('Magazine')), RIFLE.s, RIFLE.grip)], ['Pistol', fit(hand, .36, [-.06, -.05, 0])], ['Grenade', fit(nade, .46, [0, 0, 0])]]) console.log(n, box(t).join(' '));
+await doc.transform(dedup(), prune({ keepAttributes: true }), quantize({ quantizePosition: 14, quantizeNormal: 8 })); await io.write(join(out, 'kit.glb'), doc);
+writeFileSync(new URL('../shared/colliders.js', import.meta.url), `// Made by tools/build-assets.mjs: the size of every model, [x0, y0, z0, x1, y1, z1].\nexport const SIZE = {\n${Object.entries(colliders).map(([k, v]) => `  ${k}: [${v.join(', ')}],`).join('\n')}\n};\n`);
+console.log(report.join('\n'), 'rifle top', r3(top), rb.join(' '));

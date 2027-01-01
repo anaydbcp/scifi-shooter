@@ -1,15 +1,17 @@
-# Toon Shooter
+# Scifi Shooter
 
-A cartoon third-person arena shooter for the browser. Free-for-all, team deathmatch and co-op survival, online or offline against bots.
+A sci-fi first-person shooter for the browser. Free-for-all and team deathmatch on a space station, with a sniper, a pistol and grenades. Online, bots fill in only until a second person joins; offline you play against bots.
 
-**Play:** https://anaydbcp.github.io/toon-shooter/
+**Play:** https://anaydbcp.github.io/scifi-shooter/
 
 ## How it works
 
 - `shared/` is the whole simulation: movement, weapons, collision, bots and rules. The server runs it to decide, the browser runs the same code to predict your own fighter and to host offline matches.
 - `server/` is a Cloudflare Worker. Each room is one Durable Object ticking 20 times a second. Shots are checked against where targets were on the shooter's screen.
 - `src/` is the three.js client.
-- `tools/build-assets.mjs` turns the raw model pack into `public/models` and measures collision boxes from the meshes.
+- `shared/maps.js` describes the station once; both the walls you see and the walls you bump into come from it.
+- `tools/` turns the raw packs into `public/models` and `public/sounds`.
+- `test/stage.html`, `test/anims.html`, `test/ui.html` and `test/audio.html` show the map, the characters, the interface and the sounds on their own while `npm run dev` is running.
 
 If anything in `shared/` changes, bump `VERSION` in `shared/config.js`, then deploy the server and push the client together.
 
@@ -24,4 +26,14 @@ node test/online.mjs  # plays against the running server
 npm run deploy:server # Cloudflare; pushing to main deploys the client to GitHub Pages
 ```
 
-Models: [Toon Shooter Game Kit](https://quaternius.com/packs/toonshootergamekit.html) by Quaternius, CC0.
+## Credits
+
+Everything is CC0.
+
+Models by [Quaternius](https://quaternius.com): [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) (character and animations), [Sci-Fi Modular Guns](https://quaternius.com/packs/scifimodularguns.html), [Ultimate Modular Sci-Fi](https://quaternius.com/packs/ultimatemodularscifi.html) (the station).
+
+Sounds from [OpenGameArt](https://opengameart.org):
+
+- Kenney: [sci-fi sounds](https://opengameart.org/content/sci-fi-sounds), [interface sounds](https://opengameart.org/content/interface-sounds), [RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects), [digital sound effects](https://opengameart.org/content/63-digital-sound-effects-lasers-phasers-space-etc)
+- rubberduck: [sci-fi SFX](https://opengameart.org/content/50-cc0-sci-fi-sfx), [bangs](https://opengameart.org/content/25-cc0-bang-firework-sfx), [SFX](https://opengameart.org/content/100-cc0-sfx), [SFX 2](https://opengameart.org/content/100-cc0-sfx-2), [metal and wood](https://opengameart.org/content/100-cc0-metal-and-wood-sfx)
+- SpringySpringo: [gun reloads](https://opengameart.org/content/gun-reload-sounds). bart: [heartbeat](https://opengameart.org/content/heartbeat-sounds). Fun Gi Development: [ambience](https://opengameart.org/content/sci-fi-ambience-sfx). HaelDB: [menu music](https://opengameart.org/content/loading-screen-loop)
