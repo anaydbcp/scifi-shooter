@@ -22,15 +22,16 @@ export const hud = {
   life(hp, max) { const k = Math.max(0, hp / max); set(el.life.querySelector('i'), 'width', `${k * 100}%`); set(el.life.querySelector('u'), 'width', `${k * 100}%`); set(el.life.querySelector('b'), 'text', String(Math.max(0, Math.ceil(hp)))); el.life.classList.toggle('low', k < .35); set(el.hurt, '--low', k < .35 && hp > 0 ? (.95 - k).toFixed(2) : '0'); },
   arms(p) {
     const g = WEAPONS[p.guns[p.slot]], left = p.mags[p.slot], load = p.load > 0;
-    set(el.slots, 'html', p.guns.map((w, i) => `<div class="${i === p.slot ? 'on' : ''}"><kbd>${i + 1}</kbd>${icon(WEAPONS[w].id)}</div>`).join(''));
-    set(el.ammo, 'hidden', !!g.melee); set(el.ammo.querySelector('b'), 'text', String(left)); set(el.ammo.querySelector('span'), 'text', load ? 'Reloading' : `/ ${g.mag}`); el.ammo.classList.toggle('low', !load && left <= g.mag * .2); set(el.ammo, '--load', load ? (1 - p.load / g.reload).toFixed(3) : '0');
+    set(el.slots, 'html', p.guns.map((w, i) => `<div class="${i === p.slot ? 'on' : ''}">${icon(WEAPONS[w].id)}</div>`).join(''));
+    set(el.ammo, 'hidden', !!g.melee); set(el.ammo.querySelector('b'), 'text', String(left)); el.ammo.classList.toggle('low', !load && left <= g.mag * .2); el.ammo.classList.toggle('load', load);
     set(el.life.querySelector('s'), 'width', `${Math.round((p.spent ? 0 : 1 - p.dashWait / MOVE.dashWait) * 50) * 2}%`);
   },
-  score(mode, board, me, now) {
-    if (!board) return; const time = `<time>${board.phase === 'over' ? 'Final' : board.until ? clock(board.until - now) : ''}</time>`; let h;
-    if (mode === 'tdm') h = `<b style="background:${TEAMS[0].color}">${board.teams[0]}</b>${time}<b style="background:${TEAMS[1].color}">${board.teams[1]}</b>`;
-    else { const mine = board.rows.find((r) => r[0] === me), lead = board.rows[0]?.[0] === me, other = board.rows[lead ? 1 : 0]; h = `<b class="you"><small>You</small>${mine?.[1] ?? 0}</b>${time}<b>${other?.[1] ?? 0}<small>${lead ? 'Next' : 'Best'}</small></b>`; }
-    set(el.score, 'html', h);
+  /** Yours on the left, then the best of the others. */
+  score(mode, board, me, now, who) {
+    if (!board) return; const part = (color, n, mine) => `<b class="${mine ? 'me' : ''}"><i style="background:${color}"></i>${n}</b>`, time = `<time>${board.phase === 'over' ? 'Final' : board.until ? clock(board.until - now) : ''}</time>`; let a, b;
+    if (mode === 'tdm') { const t = who.get(me)?.team ?? 0; [a, b] = [t, 1 - t].map((k) => part(TEAMS[k].color, board.teams[k], k === t)); }
+    else { const other = board.rows.find((r) => r[0] !== me), tint = (id) => COLORS[who.get(id)?.color] ?? '#fff'; a = part(tint(me), board.rows.find((r) => r[0] === me)?.[1] ?? 0, true); b = other ? part(tint(other[0]), other[1]) : ''; }
+    set(el.score, 'html', a + time + b);
   },
   /** o = { by, to, gun, head, me }: by and to are { name, color }, leave by out for an accident; gun is a weapon id, anything else shows a fall; me lights the line up. */
   feed(o) { const d = document.createElement('div'); d.className = o.me ? 'me' : ''; d.innerHTML = `${o.by ? name(o.by) : ''}${o.help ? `<span>+</span>${name(o.help)}` : ''}${icon(o.gun)}${o.head ? icon('head') : ''}${name(o.to)}`; el.feed.append(d); while (el.feed.children.length > 4) el.feed.firstChild.remove(); setTimeout(() => d.remove(), 5000); },
@@ -40,23 +41,23 @@ export const hud = {
     el.marker.setAttribute('class', ''); void el.marker.getBoundingClientRect(); el.marker.setAttribute('class', `on${head ? ' head' : ''}${kill ? ' kill' : ''}`); const t = performance.now(), d = el.dealt; if (dmg) { this.sum = (t - (this.hitAt || 0) < 1200 ? this.sum : 0) + dmg; this.hitAt = t; } if (!this.sum) return;
     d.textContent = Math.round(this.sum); d.className = ''; void d.offsetWidth; d.className = `on${head ? ' head' : ''}${kill ? ' kill' : ''}`; if (kill) this.hitAt = 0;
   },
-  /** where: gives the angle to whoever did it, asked again every frame so the arrow stays true while you turn. hard: 0 to 1. */
-  hurt(where, hard = .4) { el.hurt.className = ''; void el.hurt.offsetWidth; el.hurt.style.setProperty('--hard', (.55 + hard * .45).toFixed(2)); el.hurt.className = 'on'; el.life.classList.remove('hit'); void el.life.offsetWidth; el.life.classList.add('hit'); if (!where) return; while (el.from.children.length > 3) el.from.firstChild.remove(); const d = document.createElement('i'); d.where = where; el.from.append(d); this.turn(); setTimeout(() => d.remove(), 1600); },
-  turn() { for (const d of el.from.children) { const a = d.where(); if (a !== null) d.style.transform = `rotate(${a}rad)`; } },
+  /** where: gives the angle to whoever did it, asked again every frame so the glow stays true while you turn. hard: 0 to 1. */
+  hurt(where, hard = .4) { el.hurt.className = ''; void el.hurt.offsetWidth; el.hurt.style.setProperty('--hard', (.45 + hard * .5).toFixed(2)); el.hurt.className = 'on'; el.life.classList.remove('hit'); void el.life.offsetWidth; el.life.classList.add('hit'); if (!where) return; while (el.from.children.length > 2) el.from.firstChild.remove(); const d = document.createElement('i'); d.where = where; el.from.append(d); this.turn(); setTimeout(() => d.remove(), 1200); },
+  turn() { for (const d of el.from.children) { const a = d.where(); if (a === null) continue; const x = Math.sin(a), y = -Math.cos(a), m = Math.max(Math.abs(x), Math.abs(y)) * 2; d.style.setProperty('--x', `${(50 + x / m * 100).toFixed(1)}%`); d.style.setProperty('--y', `${(50 + y / m * 100).toFixed(1)}%`); } },
   dead(on, by = '', left = 0) { set(el.dead, 'hidden', !on); if (on) set(el.dead, 'html', `<b>${esc(by)}</b><span>Back in ${Math.max(0, Math.ceil(left / 1000))}</span>`); },
   board(on, o) {
     set(el.board, 'hidden', !on); if (!on || !o.board) return; const { mode, board, who, me, now, code } = o, rows = board.rows.map((r) => ({ r, i: who.get(r[0]) })).filter((q) => q.i), team = mode === 'tdm';
     const line = ({ r, i }) => `<tr class="${r[0] === me ? 'me' : ''}"><td>${team ? '' : `<i style="background:${COLORS[i.color]}"></i>`}${esc(i.name)}${i.bot ? '<small>bot</small>' : ''}</td><td>${r[1]}</td><td>${r[4] ?? 0}</td><td>${r[2]}</td></tr>`, table = (list, cap = '') => `<table>${cap}<tr><th>Player</th><th>Kills</th><th>Assists</th><th>Deaths</th></tr>${list.map(line).join('')}</table>`;
     let title = MODES[mode].name, sub = code ? `Room ${code}` : `First to ${MODES[mode].goal}`;
     if (board.phase === 'over') { const win = team ? (board.best < 0 ? null : who.get(me)?.team === board.best) : board.best === me; title = win === null ? 'A draw' : win ? (team ? 'Your team wins' : 'You win') : team ? `${TEAMS[board.best].name} wins` : `${who.get(board.best)?.name ?? 'Nobody'} wins`; sub = `Next match in ${Math.max(0, Math.ceil((board.until - now) / 1000))}`; }
-    set(el.board, 'html', `<header><h2>${esc(title)}</h2><p>${esc(sub)}</p></header><div>${team ? TEAMS.map((t, k) => table(rows.filter((q) => q.i.team === k), `<caption style="background:${t.color}">${t.name}<b>${board.teams[k]}</b></caption>`)).join('') : table(rows)}</div>`);
+    set(el.board, 'html', `<header><h2>${esc(title)}</h2><p>${esc(sub)}</p></header><div>${team ? TEAMS.map((t, k) => table(rows.filter((q) => q.i.team === k), `<caption><i style="background:${t.color}"></i>${t.name}<b>${board.teams[k]}</b></caption>`)).join('') : table(rows)}</div>`);
   },
 };
 
 // ---- crosshairs
 // The crosshairs, drawn straight in screen pixels so they stay sharp and sit exactly on the centre.
 const cross = document.getElementById('cross'), scope = document.getElementById('scope'), g = cross.getContext('2d'), s = scope.getContext('2d');
-const DARK = 'rgba(16, 18, 19, .82)', LIGHT = '#fff', ENEMY = '#ff4b33', WARM = '#f59a3c', BOX = 110, TAU = Math.PI * 2;
+const DARK = 'rgba(16, 18, 19, .82)', LIGHT = '#fff', ENEMY = '#ff6a4d', BOX = 110, TAU = Math.PI * 2;
 let was = '', lens = '';
 
 /** A thickness in whole screen pixels that can be centred on a screen n pixels wide: odd on odd, even on even. */
@@ -75,16 +76,16 @@ function aim(o) {
   const ring = (r, v, c) => { arc(r, 0, TAU, 2, 'rgba(255, 255, 255, .35)'); arc(r, -Math.PI / 2, -Math.PI / 2 + v * TAU, 2, c, false); };
   g.globalAlpha = 1;
 
-  if (glass) { dot(2); if (load) ring(30, load, WARM); else if (cool < 1) ring(30, cool, LIGHT); }
+  if (glass) { dot(2); if (load) ring(30, load, LIGHT); else if (cool < 1) ring(30, cool, LIGHT); }
   else if (o.id === 'knife') {
     // A dot to slash by, and a ring while you are stunned
-    dot(4); if (load) ring(14, load, WARM);
+    dot(4); if (load) ring(14, load, LIGHT);
   } else if (o.id !== 'sniper') {
     const len = Math.round((o.aim ? 5 : 9) * k), a = fit(2 * k, w), b = fit(2 * k, h), gx = gap + (w & 1) / 2, gy = gap + (h & 1) / 2;
-    if (load) ring(20, load, WARM); else { bar(-gx - len, -b / 2, len, b); bar(gx, -b / 2, len, b); bar(-a / 2, gy, a, len); if (!o.aim) bar(-a / 2, -gy - len, a, len); } dot(2);
+    if (load) ring(20, load, LIGHT); else { bar(-gx - len, -b / 2, len, b); bar(gx, -b / 2, len, b); bar(-a / 2, gy, a, len); if (!o.aim) bar(-a / 2, -gy - len, a, len); } dot(2);
   } else {
     // Four loose arcs and no centre: from the hip it only shows roughly where the shot may go.
-    const r = Math.max(18, Math.min(64, o.gap)); if (load) ring(r, load, WARM); else for (let i = 0; i < 4; i++) { const m = Math.PI / 4 + i * Math.PI / 2, v = .36; arc(r, m - v, m + v, 2, cool < 1 ? 'rgba(255, 255, 255, .35)' : ink); const part = Math.max(0, Math.min(1, cool * 4 - i)); if (cool < 1 && part > 0) arc(r, m - v, m - v + part * v * 2, 2, LIGHT, false); }
+    const r = Math.max(18, Math.min(64, o.gap)); if (load) ring(r, load, LIGHT); else for (let i = 0; i < 4; i++) { const m = Math.PI / 4 + i * Math.PI / 2, v = .36; arc(r, m - v, m + v, 2, cool < 1 ? 'rgba(255, 255, 255, .35)' : ink); const part = Math.max(0, Math.min(1, cool * 4 - i)); if (cool < 1 && part > 0) arc(r, m - v, m - v + part * v * 2, 2, LIGHT, false); }
   }
 
   g.lineCap = 'butt'; for (const [r, a, b, t, , back] of arcs) if (back) { const e = b - a < TAU ? edge / r : 0; g.strokeStyle = DARK; g.lineWidth = t + edge * 2; g.beginPath(); g.arc(cx, cy, r, a - e, b + e); g.stroke(); }
@@ -95,10 +96,10 @@ function aim(o) {
 
 /** The glass itself only changes with the window, so it is drawn once. */
 function drawScope(W, H, k) {
-  scope.width = W; scope.height = H; const cx = W / 2, cy = H / 2, R = Math.round(Math.min(W, H) * .42), edge = Math.max(1, Math.round(k / 2)), thin = [fit(k, W), fit(k, H)], post = [fit(4 * k, W), fit(4 * k, H)], open = Math.round(14 * k), stop = Math.round(R * .62), bars = [];
+  scope.width = W; scope.height = H; const cx = W / 2, cy = H / 2, R = Math.round(Math.min(W, H) * .42), edge = Math.max(1, Math.round(k)), thin = [fit(2 * k, W), fit(2 * k, H)], open = Math.round(14 * k), bars = [];
   const shade = s.createRadialGradient(cx, cy, R * .8, cx, cy, R); shade.addColorStop(0, 'rgba(16, 18, 19, 0)'); shade.addColorStop(1, 'rgba(16, 18, 19, .6)'); s.fillStyle = shade; s.beginPath(); s.arc(cx, cy, R, 0, TAU); s.fill();
-  for (const d of [-1, 1]) { const at = (a, b, n) => (d < 0 ? -b - (n & 1) / 2 : a + (n & 1) / 2); bars.push([at(open, stop, W), -thin[1] / 2, stop - open, thin[1]], [at(stop, R, W), -post[1] / 2, R - stop, post[1]], [-thin[0] / 2, at(open, stop, H), thin[0], stop - open], [-post[0] / 2, at(stop, R, H), post[0], R - stop]); }
-  const step = Math.round(R * .1); for (let i = 1; i <= 5; i++) { const o = i * step, tall = Math.round((i % 2 ? 4 : 7) * k) * 2; for (const d of [-1, 1]) bars.push([d * o - thin[0] / 2, -(tall + (H & 1)) / 2, thin[0], tall + (H & 1)]); const wide = Math.round((i % 2 ? 6 : 10) * k) * 2 + (W & 1); bars.push([-wide / 2, o - thin[1] / 2, wide, thin[1]]); }
-  s.fillStyle = DARK; for (const [x, y, w, h] of bars) s.fillRect(cx + x - edge, cy + y - edge, w + edge * 2, h + edge * 2); s.fillStyle = '#e9ebe9'; for (const [x, y, w, h] of bars) s.fillRect(cx + x, cy + y, w, h);
-  s.fillStyle = '#141617'; s.beginPath(); s.rect(0, 0, W, H); s.arc(cx, cy, R, 0, TAU, true); s.fill(); s.lineWidth = 3 * k; s.strokeStyle = '#3b3f41'; s.beginPath(); s.arc(cx, cy, R + 7 * k, 0, TAU); s.stroke(); s.lineWidth = 2 * k; s.strokeStyle = '#ce7f2f'; for (const a of [0, 1, 2, 3]) { s.beginPath(); s.arc(cx, cy, R + 7 * k, a * Math.PI / 2 - .05, a * Math.PI / 2 + .05); s.stroke(); }
+  for (const d of [-1, 1]) { const at = (n) => (d < 0 ? -R - (n & 1) / 2 : open + (n & 1) / 2); bars.push([at(W), -thin[1] / 2, R - open, thin[1]], [-thin[0] / 2, at(H), thin[0], R - open]); }
+  const step = Math.round(R * .2), tick = Math.round(6 * k) * 2; for (let i = 1; i <= 3; i++) { const o = i * step; for (const d of [-1, 1]) bars.push([d * o - thin[0] / 2, -(tick + (H & 1)) / 2, thin[0], tick + (H & 1)]); bars.push([-(tick + (W & 1)) / 2, o - thin[1] / 2, tick + (W & 1), thin[1]]); }
+  s.fillStyle = DARK; for (const [x, y, w, h] of bars) s.fillRect(cx + x - edge, cy + y - edge, w + edge * 2, h + edge * 2); s.fillStyle = LIGHT; for (const [x, y, w, h] of bars) s.fillRect(cx + x, cy + y, w, h);
+  s.fillStyle = '#10161f'; s.beginPath(); s.rect(0, 0, W, H); s.arc(cx, cy, R, 0, TAU, true); s.fill(); s.lineWidth = 2 * k; s.strokeStyle = '#47536a'; s.beginPath(); s.arc(cx, cy, R + k, 0, TAU); s.stroke();
 }
