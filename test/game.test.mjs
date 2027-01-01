@@ -87,3 +87,11 @@ test('the real map: every launch pad works from anywhere on it, and every roof c
   const w = new World(0).nav(); for (const l of w.lifts) for (let a = 0; a < 6.2; a += .5) { const p = Object.assign(fresh(), { x: l.x + Math.cos(a) * l.r * .97, z: l.z + Math.sin(a) * l.r * .97, y: l.y }); let n = 0; do step(p, { s: ++n, x: 0, z: 0, yaw: 0, pitch: 0, b: 0, w: -1 }, w); while (!p.ground && n < 300); assert.ok(p.ground && p.y > l.y - 2.5 && Math.hypot(p.x - l.x, p.z - l.z) > 7, `pad ${l.x.toFixed(1)} ${l.z.toFixed(1)} from ${a}: ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}`); }
   for (const q of w.pads) { const k = w.spot(q.x, q.z, q.y), o = w.node[k]; assert.ok(Math.hypot(o.x - q.x, o.z - q.z) < 1 && Math.abs(o.y - q.y) < .5); } for (const s of w.map.slabs) assert.ok(w.open.some((o) => Math.hypot(o[0] - s[1], o[1] - s[2]) < 3 && Math.abs(o[2] - s[3]) < .1) || /x1/.test(s[0]), `nowhere to stand on ${s}`);
 });
+
+test('assists: enough harm before somebody else finishes it, unless it healed or they only fell', () => {
+  const g = new Game({ mode: 'ffa', rnd: dice(4, 2) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const [a, b, c, o] = ['a', 'b', 'c', 'o'].map((name) => g.join({ name })), up = () => { g.spawn(o); o.safe = 0; g.events = []; }, last = () => g.events.find((v) => v[0] === 'kill'), all = () => [a, b, c].map((e) => e.assists).join();
+  up(); g.hurt(o, 30, b, 1); g.hurt(o, 29, c, 1); g.hurt(o, 200, a, 1); assert.equal(all(), '0,1,0'); assert.deepEqual(last()[6], [b.id]); assert.equal(a.kills, 1); assert.equal(b.kills, 0);
+  up(); g.hurt(o, 40, b, 1); g.hurt(o, 60, c, 1); g.hurt(o, 30, a, 1); g.hurt(o, 99, a, 1); assert.equal(all(), '0,2,1'); assert.deepEqual(last()[6], [c.id, b.id], 'most harm first');
+  up(); g.hurt(o, 60, b, 1); o.hp = o.max; g.tick(TICK_MS); g.hurt(o, 200, a, 1); assert.equal(all(), '0,2,1', 'it had healed');
+  up(); g.hurt(o, 60, b, 1); g.leave(b.id); g.hurt(o, 200, a, 1); assert.deepEqual(last()[6], [], 'gone'); up(); g.hurt(o, 60, c, 1); g.kill(o, null, 1); assert.equal(c.assists, 1, 'nobody killed it'); assert.equal(g.board().rows.find((r) => r[0] === c.id)[4], 1); g.again(); assert.equal(c.assists, 0);
+});

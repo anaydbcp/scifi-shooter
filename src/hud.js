@@ -33,7 +33,7 @@ export const hud = {
     set(el.score, 'html', h);
   },
   /** o = { by, to, gun, head, me }: by and to are { name, color }, leave by out for an accident; gun is a weapon id, anything else shows a fall; me lights the line up. */
-  feed(o) { const d = document.createElement('div'); d.className = o.me ? 'me' : ''; d.innerHTML = `${o.by ? name(o.by) : ''}${icon(o.gun)}${o.head ? icon('head') : ''}${name(o.to)}`; el.feed.append(d); while (el.feed.children.length > 4) el.feed.firstChild.remove(); setTimeout(() => d.remove(), 5000); },
+  feed(o) { const d = document.createElement('div'); d.className = o.me ? 'me' : ''; d.innerHTML = `${o.by ? name(o.by) : ''}${o.help ? `<span>+</span>${name(o.help)}` : ''}${icon(o.gun)}${o.head ? icon('head') : ''}${name(o.to)}`; el.feed.append(d); while (el.feed.children.length > 4) el.feed.firstChild.remove(); setTimeout(() => d.remove(), 5000); },
   news(text) { clearTimeout(this.nt); el.news.textContent = text; el.news.className = 'on'; this.nt = setTimeout(() => { el.news.className = ''; }, 3500); },
   /** dmg adds up into one number beside the crosshair while you keep hitting. */
   hit(head, kill, dmg = 0) {
@@ -46,7 +46,7 @@ export const hud = {
   dead(on, by = '', left = 0) { set(el.dead, 'hidden', !on); if (on) set(el.dead, 'html', `<b>${esc(by)}</b><span>Back in ${Math.max(0, Math.ceil(left / 1000))}</span>`); },
   board(on, o) {
     set(el.board, 'hidden', !on); if (!on || !o.board) return; const { mode, board, who, me, now, code } = o, rows = board.rows.map((r) => ({ r, i: who.get(r[0]) })).filter((q) => q.i), team = mode === 'tdm';
-    const line = ({ r, i }) => `<tr class="${r[0] === me ? 'me' : ''}"><td>${team ? '' : `<i style="background:${COLORS[i.color]}"></i>`}${esc(i.name)}${i.bot ? '<small>bot</small>' : ''}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`, table = (list, cap = '') => `<table>${cap}<tr><th>Player</th><th>Kills</th><th>Deaths</th></tr>${list.map(line).join('')}</table>`;
+    const line = ({ r, i }) => `<tr class="${r[0] === me ? 'me' : ''}"><td>${team ? '' : `<i style="background:${COLORS[i.color]}"></i>`}${esc(i.name)}${i.bot ? '<small>bot</small>' : ''}</td><td>${r[1]}</td><td>${r[4] ?? 0}</td><td>${r[2]}</td></tr>`, table = (list, cap = '') => `<table>${cap}<tr><th>Player</th><th>Kills</th><th>Assists</th><th>Deaths</th></tr>${list.map(line).join('')}</table>`;
     let title = MODES[mode].name, sub = code ? `Room ${code}` : `First to ${MODES[mode].goal}`;
     if (board.phase === 'over') { const win = team ? (board.best < 0 ? null : who.get(me)?.team === board.best) : board.best === me; title = win === null ? 'A draw' : win ? (team ? 'Your team wins' : 'You win') : team ? `${TEAMS[board.best].name} wins` : `${who.get(board.best)?.name ?? 'Nobody'} wins`; sub = `Next match in ${Math.max(0, Math.ceil((board.until - now) / 1000))}`; }
     set(el.board, 'html', `<header><h2>${esc(title)}</h2><p>${esc(sub)}</p></header><div>${team ? TEAMS.map((t, k) => table(rows.filter((q) => q.i.team === k), `<caption style="background:${t.color}">${t.name}<b>${board.teams[k]}</b></caption>`)).join('') : table(rows)}</div>`);

@@ -13,6 +13,7 @@ export const BODY = { r: .36, step: .45, h: 1.84, eye: 1.66, head: 1.69, top: 1.
 // early: and this long before landing. drift: steering while a launch pad carries you.
 export const MOVE = { run: 7.5, aim: 4, ground: 200, air: 62, brake: 34, friction: 14, jump: 8.5, gravity: 23.2, fall: 35.6, drift: 4, dash: 27, dashTime: 11 / 60, dashWait: .9, late: .1, early: .1, again: 8.3, vault: 1.5, climb: 8.5 };
 export const HP = 150;
+export const ASSIST = 30;   // this much harm to somebody another finishes is an assist, unless they healed up in between
 /** What a launch pad must throw you with to land on a point. from, to: [x, y, z] of the two floors. over: how far above the higher one you fly. */
 export function launch(from, to, over = 1.6) {
   const vy = Math.sqrt(2 * MOVE.gravity * (Math.max(from[1], to[1]) + over - from[1])); let y = from[1], v = vy, t = 0;

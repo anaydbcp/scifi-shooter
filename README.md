@@ -1,6 +1,6 @@
 # Scifi Shooter
 
-A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, a pistol and a knife. Space jumps, and jumps again in the air; push towards a crate or an edge within reach to climb it; Shift dashes, on the ground or in the air. Falling off kills you.
+A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, a pistol and a knife. Space jumps, and jumps again in the air; push towards a crate or an edge within reach to climb it; Shift dashes, on the ground or in the air. Falling off kills you. Hurting somebody another player finishes counts as an assist.
 
 The knife slashes on a click and parries on the right button. A parry that stops a slash stuns whoever made it.
 

@@ -75,8 +75,9 @@ function event(e) {
   else if (k === 'pad') stage.pad(id, !!e[2]); else if (k === 'got') { if (id === S.me) sound.take(); }
   else if (k === 'who') people(id); else if (k === 'board') board(id); else if (k === 'map') setMap(id); else if (k === 'people') { hud.news('Players only. Scores start at 0.'); sound.horn(true); S.counted = false; } else if (k === 'swap') { if (id === S.me) hud.news('You switched sides to even the teams.'); }
 }
-function killed([, id, by, w, head], a, who) {
-  const k = S.who.get(by); const o = by !== id && S.actors.get(by), fell = w === FELL; if (a) { a.fall(o ? [o.x, o.z] : null, w === W.sniper ? 3.8 : 2.4); if (fell) { a.gone = 9; sound.fell(id === S.me ? null : [a.x, a.y + 4, a.z]); } else if (id !== S.me) sound.die([a.x, a.y + 1, a.z]); } if (!who) return; hud.feed({ by: k && by !== id ? coat(k) : undefined, to: coat(who), gun: WEAPONS[w]?.id, head, me: by === S.me || id === S.me });
+function killed([, id, by, w, head, , help = []], a, who) {
+  const k = S.who.get(by); const o = by !== id && S.actors.get(by), fell = w === FELL; if (a) { a.fall(o ? [o.x, o.z] : null, w === W.sniper ? 3.8 : 2.4); if (fell) { a.gone = 9; sound.fell(id === S.me ? null : [a.x, a.y + 4, a.z]); } else if (id !== S.me) sound.die([a.x, a.y + 1, a.z]); } if (!who) return; hud.feed({ by: k && by !== id ? coat(k) : undefined, to: coat(who), help: S.who.get(help[0]) && coat(S.who.get(help.includes(S.me) ? S.me : help[0])), gun: WEAPONS[w]?.id, head, me: by === S.me || id === S.me || help.includes(S.me) });
+  if (help.includes(S.me)) { sound.assist(); hud.news(`Assist on ${who.name}`); }
   if (by === S.me && id !== S.me) { sound.kill(); hud.hit(head, true); const t = performance.now(); S.streak = t - S.lastKill < 4000 ? S.streak + 1 : 1; S.lastKill = t; if (S.streak > 1) sound.medal(S.streak); }
   if (id === S.me) { S.alive = false; S.pending = []; S.out = []; S.fell = fell; S.killer = k && by !== id ? (fell ? `${k.name} knocked you off` : `${k.name} got you`) : 'You fell'; }
 }
