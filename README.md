@@ -2,6 +2,8 @@
 
 A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, a pistol and a knife. Space jumps, and jumps again in the air; push towards a crate or an edge within reach to climb it; Shift dashes, on the ground or in the air. Falling off kills you, but there are rails wherever there is nothing below: they stop you on foot, and a jump goes over them. Hurting somebody another player finishes counts as an assist.
 
+A match ends on its last kill: bullet time with the camera on the shot, then VICTORY or DEFEAT over the winner, and only then the scores (`src/finale.js`).
+
 Kills earn style: name the trick, chain them, and climb from Dusty to SSSingularity before the bar drains (`src/combo.js`). It is only for show and does not count towards the score.
 
 The knife slashes on a click and parries on the right button. A parry that stops a slash stuns whoever made it.

@@ -3,7 +3,7 @@ import { RANKS } from './combo.js';
 import { MOVE, WEAPONS, TEAMS, MODES, COLORS } from '../shared/config.js';
 export const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const set = (el, k, v) => { const c = el._c ??= {}; if (c[k] === v) return; c[k] = v; if (k === 'html') el.innerHTML = v; else if (k === 'text') el.textContent = v; else if (k === 'hidden') el.hidden = v; else el.style.setProperty(k, v); };
-const el = {}; for (const id of ['hud', 'hurt', 'from', 'marker', 'target', 'style', 'pop', 'score', 'feed', 'news', 'life', 'slots', 'ammo', 'dead', 'board']) el[id] = document.getElementById(id);
+const el = {}; for (const id of ['hud', 'hurt', 'from', 'marker', 'target', 'style', 'pop', 'score', 'feed', 'news', 'life', 'slots', 'ammo', 'dead', 'board', 'end']) el[id] = document.getElementById(id);
 /** Start an animation from its beginning. */
 const again = (d, k) => { d.classList.remove(k); void d.offsetWidth; d.classList.add(k); };
 const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
@@ -58,12 +58,18 @@ export const hud = {
   hurt(where, hard = .4, key = 0) { el.life.classList.remove('hit'); void el.life.offsetWidth; el.life.classList.add('hit'); if (!where) return; for (const d of [...el.from.children]) if (d.key === key) d.remove(); while (el.from.children.length > 3) el.from.firstChild.remove(); const d = document.createElement('i'); Object.assign(d, { where, key }); d.style.setProperty('--arc', `${Math.round(26 + hard * 44)}deg`); el.from.append(d); this.turn(); setTimeout(() => d.remove(), 1400); },
   turn() { for (const d of el.from.children) { const a = d.where(); if (a !== null) d.style.rotate = `${a}rad`; } },
   dead(on, by = '', left = 0, word = 'DELETED') { set(el.dead, 'hidden', !on); if (on) set(el.dead, 'html', `<h2>${word}</h2><p>${esc(by)}</p><span>Back in <b></b></span>`), el.dead.querySelector('b').textContent = Math.max(0, Math.ceil(left / 1000)); },
+  /** The end of a match, over the whole picture. Without an argument it goes away.
+   *  First { title, by, to, gun, head }, like a line of the feed, then { word, line, more }. kind: 'win', 'lose' or 'draw'. */
+  end(o) {
+    el.hud.classList.toggle('ending', !!o); set(el.end, 'hidden', !o); if (!o) { set(el.end, 'html', ''); return; } el.end.dataset.end = o.kind; el.end.dataset.part = o.word ? 'word' : 'kill'; const split = (s) => [...s].map((c, i) => `<span style="--i:${i}">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('');
+    set(el.end, 'html', o.word ? `<u></u><u></u><u></u><div><h2 aria-label="${esc(o.word)}">${split(o.word)}</h2><p>${esc(o.line)}</p>${o.more ? `<small>${esc(o.more)}</small>` : ''}</div>` : `<div><h3 aria-label="${esc(o.title)}">${split(o.title)}</h3>${o.to ? `<p>${o.by ? name(o.by) : ''}${icon(o.gun)}${o.head ? icon('head') : ''}${name(o.to)}</p>` : ''}</div>`);
+  },
   board(on, o) {
     set(el.board, 'hidden', !on); if (!on || !o.board) return; const { mode, board, who, me, now, code, best } = o, rows = board.rows.map((r) => ({ r, i: who.get(r[0]) })).filter((q) => q.i), team = mode === 'tdm';
     const line = ({ r, i }) => `<tr class="${r[0] === me ? 'me' : ''}"><td>${team ? '' : `<i style="background:${COLORS[i.color]}"></i>`}${esc(i.name)}${i.bot ? '<small>bot</small>' : ''}</td><td>${r[1]}</td><td>${r[4] ?? 0}</td><td>${r[2]}</td></tr>`, table = (list, cap = '') => `<table>${cap}<tr><th>Player</th><th>Kills</th><th>Assists</th><th>Deaths</th></tr>${list.map(line).join('')}</table>`;
     let title = MODES[mode].name, sub = code ? `Room ${code}` : `First to ${MODES[mode].goal}`;
     if (board.phase === 'over') { const win = team ? (board.best < 0 ? null : who.get(me)?.team === board.best) : board.best === me; title = win === null ? 'A draw' : win ? (team ? 'Your team wins' : 'You win') : team ? `${TEAMS[board.best].name} wins` : `${who.get(board.best)?.name ?? 'Nobody'} wins`; sub = `${best ? `Best style ${RANKS[best].big}${RANKS[best].word}. ` : ''}${code ? 'Back to the room' : 'Next match'} in ${Math.max(0, Math.ceil((board.until - now) / 1000))}`; el.board.dataset.end = win === null ? '' : win ? 'win' : 'lose'; } else delete el.board.dataset.end;
-    set(el.board, 'html', `<header><h2>${esc(title)}</h2><p>${esc(sub)}</p></header><div>${team ? TEAMS.map((t, k) => table(rows.filter((q) => q.i.team === k), `<caption><i style="background:${t.color}"></i>${t.name}<b>${board.teams[k]}</b></caption>`)).join('') : table(rows)}</div>`);
+    set(el.board, 'html', `<header><h2>${esc(title)}</h2><p></p></header><div>${team ? TEAMS.map((t, k) => table(rows.filter((q) => q.i.team === k), `<caption><i style="background:${t.color}"></i>${t.name}<b>${board.teams[k]}</b></caption>`)).join('') : table(rows)}</div>`); set(el.board.querySelector('p'), 'text', sub);   // by itself, so that the countdown does not start the animations again
   },
 };
 

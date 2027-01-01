@@ -2,11 +2,11 @@
 // that plays until its file has loaded, or for good if the file never arrives. Nothing here throws or waits.
 import { save } from './save.js';
 
-const HOME = `${import.meta.env.BASE_URL}sounds/`, LOOPS = ['heart', 'hum', 'music'], MOST = 30;
+const OPEN = 20000, HOME = `${import.meta.env.BASE_URL}sounds/`, LOOPS = ['heart', 'hum', 'music'], MOST = 30;
 // How many takes each sound has. They rotate, so the same take never plays twice running.
 const TAKES = { sniper: 3, pistol: 4, step: 6, impact: 4, whiz: 3, hurt: 3, hit: 0, head: 0, kill: 0, bolt: 0, empty: 0, magout: 0, magin: 0, latch: 0, rack: 0, charge: 0, draw: 2, die: 2, land: 2, jump: 0, dash: 0, lift: 0, fell: 0, slash: 3, parry: 0, clash: 2, cut: 2, health: 0, click: 0, hover: 0, open: 0, close: 0, scopein: 0, scopeout: 0, medal: 0, warn: 0, respawn: 0, far: 4 };
-const CAPS = { step: 7, impact: 5, whiz: 3, shot: 12, ui: 5, hurt: 3 };
-let ctx, out, beds, room, noise, mine = [], voices = [], farTimer = 0;
+const CAPS = { step: 7, impact: 5, whiz: 3, shot: 12, slam: 8, ui: 5, hurt: 3 };
+let ctx, mood, out, beds, room, noise, mine = [], voices = [], farTimer = 0;
 const ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }, last = {}, bank = {}, turn = {}, want = {}, going = {};
 
 // Setting up. `given` lets test/audio.js record through an offline context.
@@ -14,8 +14,8 @@ export function wake(given) {
   if (ctx && !(given instanceof BaseAudioContext)) { if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume?.()?.catch?.(() => {}); return; }
   try { ctx = given instanceof BaseAudioContext ? given : new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
   voices = []; mine = []; for (const k in going) delete going[k];
-  out = ctx.createGain(); beds = ctx.createGain(); beds.connect(out);
-  room = ctx.createConvolver(); room.buffer = towers(); room.connect(out); const squash = ctx.createDynamicsCompressor(), trim = ctx.createGain(); squash.threshold.value = -12; squash.knee.value = 10; squash.ratio.value = 8; squash.attack.value = .002; squash.release.value = .16; trim.gain.value = 1.15; const edge = ctx.createWaveShaper(); edge.curve = Float32Array.from({ length: 2049 }, (_, i) => { const x = (i - 1024) / 1024 * 2, a = Math.abs(x); return Math.sign(x) * (a < .6 ? a : .6 + .36 * Math.tanh((a - .6) / .36)); }); const half = ctx.createGain(); half.gain.value = .5; out.connect(squash).connect(trim).connect(half).connect(edge).connect(ctx.destination); // the last two round off peaks instead of letting them clip
+  out = ctx.createGain(); mood = ctx.createBiquadFilter(); mood.type = 'lowpass'; mood.Q.value = .3; mood.frequency.value = OPEN; beds = ctx.createGain(); beds.connect(out);
+  room = ctx.createConvolver(); room.buffer = towers(); room.connect(out); const squash = ctx.createDynamicsCompressor(), trim = ctx.createGain(); squash.threshold.value = -12; squash.knee.value = 10; squash.ratio.value = 8; squash.attack.value = .002; squash.release.value = .16; trim.gain.value = 1.15; const edge = ctx.createWaveShaper(); edge.curve = Float32Array.from({ length: 2049 }, (_, i) => { const x = (i - 1024) / 1024 * 2, a = Math.abs(x); return Math.sign(x) * (a < .6 ? a : .6 + .36 * Math.tanh((a - .6) / .36)); }); const half = ctx.createGain(); half.gain.value = .5; out.connect(mood).connect(squash).connect(trim).connect(half).connect(edge).connect(ctx.destination); // the last two round off peaks instead of letting them clip
   loud(); noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   loadAll(); for (const k of LOOPS) tend(k);
 }
@@ -139,6 +139,12 @@ export const sound = {
   rank(n) { if (!ctx) return; const g = spot('medal', null, .3, { rank: 5 }); if (!g) return; const r = 2 ** (SCALE[n] / 12); chime(g, [0, 7, 12], .055, .8, r); for (const f of [98, 147]) tone(g, { len: .34, from: f * r, end: f * r * 1.02, type: 'sawtooth', v: .14 }); },
   warn() { play('warn', { v: .26, every: 300, rank: 4, vary: 0, or: (g) => tone(g, { len: .1, from: 1000, type: 'square', v: .3 }) }); },
   horn(win) { if (!ctx) return; const g = spot('horn', null, .28, { rank: 7, len: 1.5 }); if (!g) return; chime(g, win ? [0, 4, 7, 12] : [3, 0, -5], win ? .13 : .2, .9, win ? 1 : .75); for (const n of win ? [-12, -5, 0, 4] : [-24, -12, -9]) tone(g, { t: win ? .39 : .4, len: win ? 1.5 : 1.3, from: 392 * 2 ** (n / 12), type: 'triangle', v: .16 }); },
+  /** Everything as if through a wall, or clear again: for bullet time. */
+  muffle(on) { if (!ctx) return; const t = ctx.currentTime, f = mood.frequency; f.cancelScheduledValues(t); f.setValueAtTime(f.value, t); f.exponentialRampToValueAtTime(on ? 620 : OPEN, t + (on ? .12 : .35)); },
+  /** The last shot of a match, stretched out. */
+  final() { if (!ctx) return; const g = spot('horn', null, .8, { rank: 8, len: 2.6, echo: .8 }); if (!g) return; tape(g, 'sniper', { rate: .34, vary: 0, v: .9 }); tone(g, { len: 1.9, from: 92, end: 24, v: 1.1 }); hiss(g, { t: .1, len: 2.2, from: 900, end: 70, v: .22 }); for (const t of [.75, 1.45, 2.1]) { tone(g, { t, len: .2, from: 74, end: 38, v: .9 }); tone(g, { t: t + .17, len: .2, from: 62, end: 34, v: .6 }); } },
+  /** One letter of the last word. */
+  slam(i, win) { const g = spot('slam', null, .5, { rank: 7, len: .3, echo: .3 }); if (!g) return; tone(g, { len: .22, from: win ? 150 + i * 14 : 130 - i * 9, end: 34, v: 1 }); hiss(g, { len: .07, from: 2600, end: 200, v: .4 }); },
   low(on) { bed('heart', on); },
   ambience(on) { if (!!on === !!want.hum) return; bed('hum', on); distant(); },
   music(on) { bed('music', on); },

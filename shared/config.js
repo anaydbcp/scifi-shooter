@@ -48,6 +48,6 @@ export const MODES = {
   ffa: { id: 'ffa', letter: 'F', name: 'Free-for-all', goal: 15, time: 480, fill: 5, full: 10, respawn: 3 },
   tdm: { id: 'tdm', letter: 'T', name: 'Team deathmatch', goal: 35, time: 600, fill: 6, full: 10, respawn: 3.5 },
 };
-export const OVER_TIME = 12, SAFE_TIME = 2;
+export const OVER_TIME = 16, SAFE_TIME = 2;
 export const REGEN = { wait: 6, rate: 9 };
 export const BOT_NAMES = ['Biscuit', 'Gravel', 'Pickles', 'Sarge', 'Noodle', 'Torque', 'Mango', 'Dozer', 'Waffles', 'Crouton', 'Bramble', 'Spanner', 'Turnip', 'Gasket', 'Pepper', 'Moose'];
