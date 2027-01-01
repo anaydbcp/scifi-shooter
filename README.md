@@ -14,7 +14,8 @@ The knife slashes on a click and parries on the right button. A parry that stops
 - `server/` is a Cloudflare Worker. Each room is one Durable Object ticking 20 times a second. Shots are checked against where targets were on the shooter's screen.
 - `src/` is the three.js client.
 - `shared/maps.js` describes the rooftops once; both what you see and what you bump into come from it.
-- `tools/` turns the raw packs into `public/models` and `public/sounds`.
+- `tools/` turns the raw packs into `public/models` and `public/sounds`. `tools/pack.mjs` is the last step for the models: a simpler body for shadows and distance, and compression.
+- `src/fit.js` lowers the drawing resolution on machines that cannot keep up.
 - `test/stage.html`, `test/anims.html`, `test/ui.html` and `test/audio.html` show the map, the characters, the interface and the sounds on their own while `npm run dev` is running.
 
 If anything in `shared/` changes, bump `VERSION` in `shared/config.js`, then deploy the server and push the client together.

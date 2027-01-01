@@ -59,17 +59,20 @@ const SWAP = [[0, 0, 0], [.1, 1, 0], [.17, 1, .11], [.3, 2, 0], [.42, 2, 0], [.5
 
 export class Actor {
   static world = null;   // where the dead land
+  static eye = null;     // { x, y, z, k: how much the view is magnified, sees(x, y, z): could this be on screen }
   static ash = null;     // told where crumbs should fly
   constructor(scene, info) {
     this.scene = scene; this.fade = { value: 0 }; this.hot = { value: 0 }; this.root = new THREE.Group(); this.lean = new THREE.Group(); this.root.add(this.lean); scene.add(this.root); this.buffer = []; this.alive = true; this.turn = this.back = this.air = this.phase = this.gone = 0; this.fireT = this.hitT = 99; this.landT = 9; this.flinch = this.stepD = this.vy = this.vx = this.vz = 0; this.x = this.y = this.z = this.yaw = this.pitch = this.speed = 0; this.flags = F.alive | F.ground; this.hp = 100; this.weapon = 0; this.w = { Idle: 1 }; this.s = { aim: 1, ads: 0, dash: 0, reload: 0, dead: 0, lean: 0, wave: 0, gun: WEAPONS.map((_, i) => +!i) }; this.grip = new Grip(); this.build(); this.dress(info);
   }
   build() {
-    if (!R) prepare(); const b = this.body = clone(kit.body.scene); this.lean.add(b); this.b = {}; b.traverse((o) => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.userData.shell = o.material.name === 'M_Main'; if (!o.userData.shell) o.material = crumble(dark, this.fade, this.hot); } });
+    if (!R) prepare(); const b = this.body = clone(kit.body.scene); this.lean.add(b); this.b = {}; const low = []; this.flesh = []; b.traverse((o) => { if (o.isBone) this.b[o.name] = o; if (!o.isMesh) return; o.boundingSphere = AROUND; (/^Low/.test(o.name) || /^Low/.test(o.parent.name) ? low : this.flesh).push(o); o.userData.shell = o.material.name === 'M_Main'; if (!o.userData.shell) o.material = crumble(dark, this.fade, this.hot); });
+    // The simple body throws the shadow, and stands in for the real one far away
+    low.forEach((o, i) => { o.layers.set(KIT.SHADE); o.castShadow = o.userData.shade = true; const m = this.flesh[i]; m.userData.near = m.geometry; m.userData.far = o.geometry; }); this.near = true;
     this.mixer = new THREE.AnimationMixer(b); this.acts = {}; this.ups = {}; const add = (to, k, clip) => { const a = to[k] = this.mixer.clipAction(clip); a.play(); a.setEffectiveWeight(0); return a; };
     for (const k in GAITS) add(this.acts, k, R.low[GAITS[k][0]]).timeScale = 0; for (const k in LOW) add(this.acts, k, R.low[LOW[k]]); for (const k in HIGH) add(this.ups, k, R.high[HIGH[k]]); this.ups.reload.timeScale = this.acts.Leap.timeScale = this.acts.Land.timeScale = 0;
     for (const a of [this.ups.shoot, this.acts.Leap, this.acts.Land]) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } this.ups.hold.time = this.acts.Idle.time = Math.random() * 1.6;
     this.deaths = DEATHS.map((n) => { const a = this.mixer.clipAction(R.full[n]); a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; return a; }); this.jolts = R.jolt.map((c) => { const a = this.mixer.clipAction(c); a.setLoop(THREE.LoopOnce); return a; });
-    this.guns = WEAPONS.map((w) => { const g = GUNS[w.id], o = new THREE.Group(), m = KIT.model(g.model); if (g.clip) m.add(KIT.model(g.clip)); m.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.frustumCulled = false; c.material = this.metal ??= crumble(c.material, this.fade, this.hot); } }); o.add(m); o.visible = false; this.root.add(o); return o; }); this.hold(this.weapon);
+    this.guns = WEAPONS.map((w) => { const g = GUNS[w.id], o = new THREE.Group(), m = KIT.model(g.model); if (g.clip) m.add(KIT.model(g.clip)); m.traverse((c) => { if (c.isMesh) { c.castShadow = c.userData.shade = true; c.layers.enable(KIT.SHADE); c.material = this.metal ??= crumble(c.material, this.fade, this.hot); } }); o.add(m); o.visible = false; this.root.add(o); return o; }); this.hold(this.weapon);
   }
   dress(info) { this.info = info; this.scale = info.scale || 1; this.lean.scale.setScalar(this.scale); const main = info.teams ? TEAMS[info.team].color : COLORS[info.color] || COLORS[0]; if (main !== this.main) { this.main = main; this.skin?.dispose(); this.skin = crumble(paint(main), this.fade, this.hot); this.body.traverse((o) => { if (o.userData.shell) o.material = this.skin; }); } this.tag(true); }
   hold(w) { if (w !== this.weapon) { this.drawT = 0; this.fireT = 99; } this.weapon = w; this.guns.forEach((g, i) => { g.visible = i === w; }); }
@@ -99,9 +102,14 @@ export class Actor {
 
   update(dt, show = true) {
     if (this.stop > 0 && !this.alive) { this.stop -= dt; dt = 0; }
+    const eye = Actor.eye; if (eye && this.root.visible) {
+      const d = Math.hypot(this.x - eye.x, this.y + 1 - eye.y, this.z - eye.z) * eye.k, near = d < (this.near ? 15 : 13); if (near !== this.near) { this.near = near; for (const m of this.flesh) m.geometry = near ? m.userData.near : m.userData.far; }
+      // Nobody is looking: move a few times a second, for the shadow
+      if (this.alive && show && d > 3 && !eye.sees(this.x, this.y + 1, this.z)) { this.owed = (this.owed || 0) + dt; if (this.owed < .06) { this.root.position.set(this.x, this.y, this.z); return; } dt = this.owed; } else dt += this.owed || 0; this.owed = 0;
+    }
     const f = this.flags, up = this.alive, s = this.s, b = this.b, id = WEAPONS[this.weapon]?.id, ground = !!(f & F.ground), dash = up && !!(f & F.dash), moving = up && this.speed > .5; this.fireT += dt; this.hitT += dt; this.drawT = (this.drawT ?? 9) + dt; this.landT += dt; if (ground) { if (this.air > .3) this.landT = 0; this.air = 0; } else this.air += dt;
     this.root.position.set(this.x, this.y, this.z); if (!up) { this.gone += dt; const o = this.bodyAt; if (o && dt > 0) { o.vy = Math.max(-25, o.vy - 30 * dt); if (Actor.world) Actor.world.move(o, dt, .6); const k = Math.exp(-dt * (o.ground ? 5.5 : .6)); o.vx *= k; o.vz *= k; } if (o) this.root.position.set(o.x, o.y, o.z); } else this.born = (this.born ?? 9) + dt;
-    this.hot.value = Math.max(0, this.hot.value - dt * 8); this.fade.value = up ? Math.max(0, .85 - this.born * 2.2) * (this.info.self ? 0 : 1) : clamp((this.gone - 1.55) / .95, 0, 1); const solid = this.fade.value < .45; if (solid !== this.solid) { this.solid = solid; this.root.traverse((o) => { if (o.isMesh) o.castShadow = solid; }); } this.root.visible = show && (up || this.gone < 2.55); if (!up && this.root.visible && this.fade.value > 0) Actor.ash?.(this); if (this.label) { this.label.visible = up && this.tagged !== false; this.label.position.y = BODY.h + .3; }
+    this.hot.value = Math.max(0, this.hot.value - dt * 8); this.fade.value = up ? Math.max(0, .85 - this.born * 2.2) * (this.info.self ? 0 : 1) : clamp((this.gone - 1.55) / .95, 0, 1); const solid = this.fade.value < .45; if (solid !== this.solid) { this.solid = solid; this.root.traverse((o) => { if (o.userData.shade) o.castShadow = solid; }); } this.root.visible = show && (up || this.gone < 2.55); if (!up && this.root.visible && this.fade.value > 0) Actor.ash?.(this); if (this.label) { this.label.visible = up && this.tagged !== false; this.label.position.y = BODY.h + .3; }
     // ---- legs: face the way they walk; backwards is the same walk in reverse
     let turn = 0; if (moving) { const way = Math.atan2(this.vx, this.vz); if (dash) this.dashWay = way; turn = wrap(way - this.yaw); const a = Math.abs(turn); if (a > (this.back ? 1.62 : 1.85)) { this.back = 1; turn = wrap(turn + Math.PI); } else this.back = 0; turn = clamp(turn, -1.5, 1.5); } this.turn += (turn - this.turn) * Math.min(1, dt * 16);
     const want = dash ? 'Air' : !ground && this.air > .06 ? (this.air < .42 && this.leapt ? 'Leap' : 'Air') : moving ? (this.speed > 6.2 && !this.back && Math.abs(turn) < .6 ? 'Sprint' : this.speed > 2.3 ? 'Jog' : 'Walk') : 'Idle'; if (ground) this.leapt = this.vy > 1.5; else if (this.air < .1 && this.vy > 1.5) this.leapt = true;
@@ -167,4 +175,4 @@ export class Actor {
   }
   remove() { this.scene.remove(this.root); this.mixer.stopAllAction(); this.skin?.dispose(); this.metal?.dispose(); if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); } }
 }
-const ZERO = [0, 0], PORT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(.62, .5, .42), V(), Y)), T = { e: new THREE.Euler() }; for (const n of ['yaw', 'q', 'now', 'want', 'tilt', 'aim', 'gq', 'hq']) T[n] = Q(); for (const n of ['side', 'shoulder', 'left', 'gp', 'v', 'u', 'hint', 'wrist']) T[n] = V();
+const AROUND = new THREE.Sphere(V(0, .9, 0), 2.2), ZERO = [0, 0], PORT = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(.62, .5, .42), V(), Y)), T = { e: new THREE.Euler() }; for (const n of ['yaw', 'q', 'now', 'want', 'tilt', 'aim', 'gq', 'hq']) T[n] = Q(); for (const n of ['side', 'shoulder', 'left', 'gp', 'v', 'u', 'hint', 'wrist']) T[n] = V();
