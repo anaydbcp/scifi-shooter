@@ -102,3 +102,15 @@ test('the real map: running about without jumping never ends in a fall, and a sh
   const w = new World(0).nav(), R = dice(5, 7); for (let life = 0; life < 40; life++) { const p = fresh(), o = w.open[R() * w.open.length | 0]; [p.x, p.z, p.y] = o; let yaw = R() * 6.28, up = 0; for (let i = 0; i < 1500; i++) { if (R() < 1 / 60) yaw = R() * 6.28; step(p, { s: i + 1, x: 0, z: 1, yaw, pitch: 0, b: 0, w: -1 }, w); up = Math.min(up, p.y); } assert.ok(up > -4, `fell from ${o}`); }
   const rails = w.boxes.filter((b) => b[6] === 2); assert.ok(rails.length > 100); const b = rails.find((r) => r[3] - r[0] > 3), x = (b[0] + b[3]) / 2, z = (b[2] + b[5]) / 2; assert.ok(w.blocked(x, b[1], z)); assert.equal(w.ray(x, b[1] + 1, z - .4, 0, 0, 1, .8), .8);
 });
+test('the real map: a jump goes over every rail, out and back in, and climbs a railed edge', () => {
+  const w = new World(0), rails = w.boxes.filter((b) => b[6] === 2 && b[3] - b[0] + b[5] - b[2] > 1.5); let out = 0, back = 0, up = 0;
+  for (const b of rails) {
+    const x = (b[0] + b[3]) / 2, z = (b[2] + b[5]) / 2, [ix, iz] = [b[7], b[8]], yaw = Math.atan2(-ix, -iz), far = (p) => (p.x - x) * ix + (p.z - z) * iz, put = (d, y, o) => Object.assign(fresh(), { x: x + ix * d, z: z + iz * d, y }, o), go = (p, n, f, k, b = 0) => { for (let i = 0; i < n; i++) step(p, { s: p.seq + 1, x: 0, z: f, yaw: k, pitch: 0, b, w: -1 }, w); };
+    if (w.lifts.some((l) => Math.hypot(l.x - x, l.z - z) < 2.5) || [1, .6].some((d) => w.blocked(x + ix * d, b[1], z + iz * d)) || w.blocked(x - ix, b[1], z - iz, 0, false)) continue;
+    const a = put(1, b[1]); go(a, 40, 1, yaw); assert.ok(far(a) > .3 && Math.abs(a.y - b[1]) < .5, `walks through the rail at ${x} ${z}`);
+    const j = put(1, b[1]); go(j, 1, 1, yaw, B.jump); go(j, 14, 1, yaw); assert.ok(far(j) < -.3, `no way over the rail at ${x} ${z}`); out++;
+    go(j, 1, -1, yaw, B.jump); go(j, 40, -1, yaw); if (far(j) > .3 && j.y > b[1] - .5) back++;
+    const c = put(-.7, b[1] - 1, { ground: false, more: 0 }); go(c, 50, 1, yaw + Math.PI); if (far(c) > .3 && c.y > b[1] - .5) up++;
+  }
+  assert.ok(out > 60, `${out}`); assert.equal(back, out, 'kept out'); assert.equal(up, out, 'cannot climb');
+});

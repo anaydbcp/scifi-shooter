@@ -4,6 +4,7 @@
 //
 // One big roof with a second one standing on it, and decks, yards and towers all round, joined by steps of .4 m that
 // you simply walk up. Wherever an edge has nothing below it there is a rail, worked out from the slabs (see rails).
+// It stops whoever walks, dashes or drops against it; a jump goes over it, out or in.
 // The short ways are for jumpers: a jump lifts you 1.5 m, two lift you 2.9 and carry 7.5, and a ledge up to 1.5 m
 // above your feet can be climbed.
 import { SIZE } from './colliders.js';
@@ -71,7 +72,7 @@ const TURRET = [[-1.35, 0, -1.35, 1.35, .5, 1.35], [-.75, .5, -.95, .75, 1.45, .
 const SOLID = { AC_Stacked: [[-.79, -1.33, -.63, .88, 1.19, .53]], Computer_Large: [[-.95, 0, -.73, .95, 4.4, .99]], Light_Street_1: [[-.2, 0, -.2, .2, 6.8, .2]], Light_Street_2: [[-.2, 0, -.2, .2, 6.4, .2]], Computer: [[-.587, 0, -.56, .587, 2.5, .8]], Turret_Cannon: TURRET, Turret_Gun: TURRET, Turret_GunDouble: TURRET };
 /** Two glowing signs back to back on the floor: a wall you can look and shoot over. */
 const SIGN = 1.16, WALL = [-1.617 * SIGN, 0, -.17, 1.617 * SIGN, 1.155 * SIGN, .17];
-export const RAIL = 2;   // the seventh number of a box that stops people, not bullets, and cannot be stood on
+export const RAIL = 2;   // the seventh number of a box that stops people who have not jumped, not bullets, and cannot be stood on. Two more say which way is in
 
 /** Everything there is: parts to draw { m, x, y, z, q, edge, k: size }, boxes that are solid [x0, y0, z0, x1, y1, z1, lets
  *  bullets through], pickups and launch pads. */
@@ -88,7 +89,7 @@ export function furnish(map) {
   let run = null; const draw = () => { if (run) { const { a, b, q } = run, d = Math.hypot(b.x - a.x, b.z - a.z) + (a.long + b.long) / 2, up = b.y - a.y, back = (b.x - a.x) * turn(1, 0, q)[0] + (b.z - a.z) * turn(1, 0, q)[1] < 0; put('Rail_Short', (a.x + b.x) / 2, (a.y + b.y) / 2 + .32, (a.z + b.z) / 2, q, { s: [Math.hypot(d, up) / 3.14, 1.1, .85], tilt: Math.atan2(back ? -up : up, d) }); } run = null; };
   // The rails of a flight of steps are drawn as one that slopes, but every step has its own box
   const list = rails(map, boxes), left = new Set(list); for (const r of list) { if (!left.delete(r)) continue; run = { a: r, b: r, q: r.q }; if (r.step) for (let on = true; on;) { on = false; for (const o of left) if (o.step && o.q === r.q && Math.abs(Math.abs(o.y - run.b.y) - .4) < .01 && Math.hypot(o.x - run.b.x, o.z - run.b.z) < 2.7 && Math.abs((o.x - run.b.x) * turn(0, 1, r.q)[0] + (o.z - run.b.z) * turn(0, 1, r.q)[1]) < .05 && (run.a === run.b || Math.sign(o.y - run.b.y) === Math.sign(run.b.y - run.a.y))) { run.b = o; left.delete(o); on = true; break; } } draw(); }
-  for (const { x, z, y, q, long } of list) { boxes.push(place([-long / 2, 0, -.07, long / 2, 2.7, .07, RAIL], { x, y, z, q })); }
+  for (const { x, z, y, q, long } of list) { const [ox, oz] = turn(0, 1, q); boxes.push([...place([-long / 2, 0, -.07, long / 2, 2.7, .07, RAIL], { x, y, z, q }), -ox, -oz]); }
   return { parts, boxes, pads, lifts };
 }
 /** Where a rail is needed: along every stretch of edge that you could walk off with nothing below you. */

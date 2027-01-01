@@ -3,7 +3,7 @@
 import { MAPS, RAIL, furnish } from './maps.js';
 import { BODY, MOVE, launch } from './config.js';
 
-const CELL = 3, NAV = .6, DROP = 9, NONE = -1e9;
+const CELL = 3, NAV = .6, DROP = 9, NONE = -1e9, EASE = .06;   // how far a rail moves you at once: landing on one is no jolt
 /** The ways from one place to stand to the next. */
 export const GO = { walk: 0, drop: 1, jump: 2, dash: 3, pad: 4, high: 5 };
 
@@ -28,9 +28,10 @@ export class World {
     for (let i = 0; i < parts; i++) {
       p.x += p.vx * d; p.z += p.vz * d;
       for (let pass = 0; pass < 2; pass++) for (const b of this.around(p.x, p.z)) {
-        if (b[4] <= p.y + BODY.step || b[1] >= p.y + h || (b[6] === RAIL && p.fly)) continue;   // a launch pad throws you over rails
+        const rail = b[6] === RAIL; if (b[4] <= p.y + BODY.step || b[1] >= p.y + h) continue;
+        if (rail && (p.leapt || (p.x - (b[0] + b[3]) / 2) * b[7] + (p.z - (b[2] + b[5]) / 2) * b[8] < 0)) continue;   // a jump goes over rails, and whoever is on the brim can come in
         const cx = Math.max(b[0], Math.min(p.x, b[3])), cz = Math.max(b[2], Math.min(p.z, b[5])); let dx = p.x - cx, dz = p.z - cz; const q = dx * dx + dz * dz; if (q >= r * r) continue;
-        if (q > 1e-9) { const l = Math.sqrt(q), k = (r - l) / l; p.x += dx * k; p.z += dz * k; dx /= l; dz /= l; }
+        if (q > 1e-9) { const l = Math.sqrt(q), k = (rail ? Math.min(EASE, r - l) : r - l) / l; p.x += dx * k; p.z += dz * k; dx /= l; dz /= l; }
         else { const o = [p.x - b[0], b[3] - p.x, p.z - b[2], b[5] - p.z], m = Math.min(...o), s = o.indexOf(m); dx = s === 0 ? -1 : s === 1 ? 1 : 0; dz = s === 2 ? -1 : s === 3 ? 1 : 0; p.x += dx * (m + r); p.z += dz * (m + r); }
         const into = p.vx * dx + p.vz * dz; if (into < 0) { p.vx -= dx * into; p.vz -= dz * into; }
       }
@@ -44,7 +45,7 @@ export class World {
   }
   /** The height of an edge straight ahead that is too high to step on, at most reach above the feet, with room to stand on it. Or null. */
   ledge(p, dx, dz, reach) {
-    const x = p.x + dx * (BODY.r + .3), z = p.z + dz * (BODY.r + .3), top = this.floor(x, z, p.y + reach, .12); if (top <= p.y + BODY.step || this.blocked(x, top, z, -.06)) return null;
+    const x = p.x + dx * (BODY.r + .3), z = p.z + dz * (BODY.r + .3), top = this.floor(x, z, p.y + reach, .12); if (top <= p.y + BODY.step || this.blocked(x, top, z, -.06, false)) return null;
     for (const b of this.around(p.x, p.z)) if (b[1] >= p.y + BODY.h - .05 && b[1] < top + BODY.h && this.touches(b, p.x, p.z, BODY.r * .8)) return null; return top;
   }
   /** Is there space to stand here? */
@@ -93,15 +94,15 @@ export class World {
     this.open = node.filter((a, k) => good(k) && ROUND.every(([x, z]) => [.6, 1.2].every((r) => this.floor(a.x + x * r, a.z + z * r, a.y + BODY.step, .01) === a.y)) && !this.blocked(a.x, a.y, a.z, .3)).map((a) => [a.x, a.z, a.y]);
     this.cost = new Float32Array(node.length); this.from = new Int32Array(node.length); this.mark = new Int32Array(node.length); this.turn = 0; return this;
   }
-  /** Would a body with its feet at this height stick into something? */
-  blocked(x, y, z, more = 0) { for (const b of this.around(x, z)) if (b[4] > y + BODY.step && b[1] < y + BODY.h && this.touches(b, x, z, BODY.r + more)) return true; return false; }
+  /** Would a body with its feet at this height stick into something? Somebody who jumped need not count rails. */
+  blocked(x, y, z, more = 0, rails = true) { for (const b of this.around(x, z)) if ((rails || b[6] !== RAIL) && b[4] > y + BODY.step && b[1] < y + BODY.h && this.touches(b, x, z, BODY.r + more)) return true; return false; }
   /** Does a running jump from a end on o's floor? With a dash or a second jump at its highest point, or without. Leaves room for a clumsy start. */
   flight(a, o, how) {
     const dash = how === GO.dash; let twice = how === GO.high; const d = Math.hypot(o.x - a.x, o.z - a.z), dx = (o.x - a.x) / d, dz = (o.z - a.z) / d, dt = 1 / 30; let s = -.35, y = a.y, was = y, v = MOVE.jump, left = 0, used = !dash; const hold = dash ? Math.max(0, d - LUNGE) : d;
     for (let i = 0; i < 90; i++) {
       if (twice && v <= 0) { twice = false; v = MOVE.again; }
       if (!used && v <= 0) { used = true; left = MOVE.dashTime; } const go = left > 0 ? MOVE.dash * Math.min(dt, left) : Math.min(MOVE.run * dt, Math.max(0, (used ? d : hold) - s)); if (left > 0) left -= dt; else { v -= (v > 0 ? MOVE.gravity : MOVE.fall) * dt; was = y; y += v * dt; }
-      const n = Math.ceil(go / .25) || 1; for (let k = 0; k < n; k++) { const q = s + go / n; if (this.blocked(a.x + dx * q, y, a.z + dz * q, .04)) { if (used && dash) return false; break; } s = q; }
+      const n = Math.ceil(go / .25) || 1; for (let k = 0; k < n; k++) { const q = s + go / n; if (this.blocked(a.x + dx * q, y, a.z + dz * q, .04, false)) { if (used && dash) return false; break; } s = q; }
       if (v <= 0 && left <= 0 && !twice) { const f = this.floor(a.x + dx * s, a.z + dz * s, Math.max(was, y + BODY.step * .6), BODY.r * .6); if (y <= f) { if (Math.abs(f - o.y) > BODY.step) return false; for (let q = s; q < d; q += .3) if (Math.abs(this.floor(a.x + dx * q, a.z + dz * q, f + BODY.step, BODY.r * .6) - f) > BODY.step || this.blocked(a.x + dx * q, f, a.z + dz * q, .02)) return false; return true; } }
       if (y < o.y - 1 && v <= 0 && !twice) return false;
     }
