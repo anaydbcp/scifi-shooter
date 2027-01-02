@@ -66,10 +66,16 @@ for (const f of files) {
   if (/^Platform_(4x4|4x2|2x2)$/.test(name)) report.push(`Far ${add(name.replace('Platform', 'Far'), thin(tris, .06, .12))}`);
   colliders[name] = box(all); const n = add(name, tris); report.push(`${name} ${all.length}>${n}`);
 }
-// ---- the guns: a long rifle with a scope from the parts set, a sidearm, a canister
+// ---- the guns: a long rifle with a scope from the parts set, and a sidearm
 const rifle = await gltf(join(raw, 'guns', 'Sniper_1.gltf')), scope = await gltf(join(raw, 'parts', 'Scope_1.gltf')), sb = box(scope), rb = box(rifle); const top = rifle.flatMap((t) => t.p).filter((p) => p[0] > .1 && p[0] < .45).reduce((m, p) => Math.max(m, p[1]), 0);
 const RIFLE = { s: .54, grip: [-.15, .04, 0] }, whole = [...rifle.filter((t) => !t.node.startsWith('Magazine')), ...move(scope, [.28 - (sb[0] + sb[3]) / 2, top - sb[1] - .025, 0])]; add('Sniper', fit(whole, RIFLE.s, RIFLE.grip), .7); add('Sniper_Mag', fit(rifle.filter((t) => t.node.startsWith('Magazine')), RIFLE.s, RIFLE.grip));
 const hand = await gltf(join(raw, 'guns', 'Pistol_2.gltf')); add('Pistol', fit(hand, .36, [-.06, -.05, 0]));
+// The two found in crates: both without their stocks, which would fill half the screen. The shotgun is the pack's second launcher, and its fore-end is a piece of its own, so that it can be pumped
+const part = async (n, off) => chunks(await gltf(join(raw, 'guns', `${n}.gltf`))).filter((c) => { const b = box(c); return (b[0] + b[3]) / 2 > off; }), put = (name, list, { s, grip }, keep = 1) => { const t = fit(list.flat(), s, grip); report.push(`${name} ${t.length}>${add(name, t, keep)} ${box(t).join(' ')}`); };
+const SMG = { s: .46, grip: [-.1, -.02, 0] }, smg = await part('SMG_1', -.3), isMag = (c) => c[0].node.startsWith('Magazine'); put('Smg', smg.filter((c) => !isMag(c)), SMG); put('Smg_Mag', smg.filter(isMag), SMG);
+const PUMP = { s: .45, grip: [-.05, .03, 0] }, gun = await part('Grenade_2', -.25);
+const isPump = (c) => { const b = box(c); return b[0] > .25 && b[3] < .9 && b[4] < .2; }, isBar = (c) => { const b = box(c); return b[0] < -.2 && b[3] < .1; };   // the bar is what the stock was fixed to
+put('Shotgun', gun.filter((c) => !isPump(c) && !isBar(c)), PUMP); put('Shotgun_Pump', gun.filter(isPump), PUMP);
 await doc.transform(dedup(), prune({ keepAttributes: true }), quantize({ quantizePosition: 14, quantizeNormal: 8 })); await io.write(join(out, 'kit.glb'), doc);
 writeFileSync(new URL('../shared/colliders.js', import.meta.url), `// Made by tools/build-assets.mjs: the size of every model, [x0, y0, z0, x1, y1, z1].\nexport const SIZE = {\n${Object.entries(colliders).map(([k, v]) => `  ${k}: [${v.join(', ')}],`).join('\n')}\n};\n`);
 console.log(report.join('\n'), 'rifle top', r3(top), rb.join(' '));

@@ -1,6 +1,6 @@
 // One fighter moving and shooting for one command. The browser runs this to predict, the server runs it to decide,
 // so it may only depend on the fighter, the command and the world.
-import { STEP, BODY, MOVE, READY, WEAPONS, KNIFE, B } from './config.js';
+import { STEP, BODY, MOVE, READY, WEAPONS, KNIFE, CRATE, B } from './config.js';
 
 // dash: seconds of it left. dashWait: seconds until the next. spent: used since the feet last touched the floor.
 // edge: seconds left in which a jump still counts after walking off. hop, want: a jump or a click waiting for its moment.
@@ -9,11 +9,15 @@ import { STEP, BODY, MOVE, READY, WEAPONS, KNIFE, B } from './config.js';
 // rest: until the next parry. stun: after being parried, when nothing works.
 export const fresh = () => ({
   x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: true, yaw: 0, pitch: 0, dash: 0, dashWait: 0, spent: 0, edge: 0, hop: 0, fly: 0, leapt: 0, more: 1, vault: 0, vh: 0, ux: 0, uz: 0,
-  slot: 0, guns: [0, 1, 2], mags: WEAPONS.map((w) => w.mag), cool: 0, load: 0, bloom: 0, held: 0, want: 0, aim: 0, seq: 0, blow: 0, guard: 0, rest: 0, stun: 0,
+  slot: 0, guns: [0, 1, 2], mags: [0, 1, 2].map((w) => WEAPONS[w].mag), cool: 0, load: 0, bloom: 0, held: 0, want: 0, aim: 0, seq: 0, blow: 0, guard: 0, rest: 0, stun: 0,
 });
 const KEEP = Object.keys(fresh());
 export const copy = (from, to = {}) => { for (const k of KEEP) to[k] = Array.isArray(from[k]) ? from[k].slice() : from[k]; return to; };
 export const gun = (p) => WEAPONS[p.guns[p.slot]];
+/** A gun out of a crate: it takes the second place, full, and you hold it at once. */
+export function equip(p, w) { p.guns[1] = w; p.mags[1] = WEAPONS[w].mag; p.slot = 1; p.load = p.blow = p.guard = p.bloom = p.want = 0; p.cool = READY.draw; }
+/** The crate in reach with something in it that you do not have, or -1. crates: [{ x, y, z, w }], w: the gun in it, 0 for none. */
+export function handy(p, crates) { let best = -1, near = CRATE.reach; crates.forEach((c, i) => { const d = Math.hypot(c.x - p.x, c.z - p.z); if (c.w && c.w !== p.guns[1] && d < near && Math.abs(c.y - p.y) < 1.4) { near = d; best = i; } }); return best; }
 export const canDash = (p) => p.dashWait <= 0 && !p.spent;
 
 /** Small repeatable random numbers, so a shot scatters the same on both sides. */
@@ -61,7 +65,7 @@ export function step(p, cmd, world, does = null) {
   if (p.ground) for (const q of world.lifts) if (Math.hypot(p.x - q.x, p.z - q.z) < q.r && Math.abs(p.y - q.y) < .1) { p.vx = q.vx; p.vy = q.vy; p.vz = q.vz; p.fly = p.leapt = 1; p.ground = false; p.dash = p.edge = p.hop = p.spent = 0; does?.('lift'); break; }
   // ---- shooting
   if (g.melee) knife(p, pressed, g, does);
-  else if (p.stun <= 0 && (p.want > 0 || (b & B.fire && cmd.f)) && p.cool <= 0 && p.load <= 0 && p.mags[p.slot] > 0) { p.want = 0; p.mags[p.slot]--; p.cool = g.rate; const wide = spread(p, g); p.bloom = Math.min(g.top, p.bloom + g.bloom); does?.('fire', { w: p.guns[p.slot], wide }); }
+  else if (p.stun <= 0 && (p.want > 0 || (b & B.fire && (cmd.f || g.auto))) && p.cool <= 0 && p.load <= 0 && p.mags[p.slot] > 0) { p.want = 0; p.mags[p.slot]--; p.cool = g.rate; const wide = spread(p, g); p.bloom = Math.min(g.top, p.bloom + g.bloom); does?.('fire', { w: p.guns[p.slot], wide }); }
   else if (p.cool <= 0) p.bloom = Math.max(0, p.bloom - dt * READY.settle);   // the trigger rests
 }
 /** Slash on the click, parry on the other button. */

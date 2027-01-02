@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { kit, model } from './kit.js';
-import { GUNS } from './guns.js';
+import { GUNS, pumped } from './guns.js';
 import { Grip, Streak } from './knife.js';
 import { rig, facing, reach, face, fresh, path, dark, paint } from './actors.js';
 import { Spring } from './spring.js';
@@ -14,10 +14,14 @@ const V = THREE.Vector3, at = (r, u, f) => new V(-r, u, f), X = new V(1, 0, 0), 
 const HOLD = {
   sniper: { gun: at(.15, -.19, .27), aim: at(0, -.2, .2), R: at(.3, -.42, -.1), L: at(-.17, -.36, .2) },
   pistol: { gun: at(.13, -.155, .45), aim: at(0, -.114, .44), R: at(.26, -.36, 0), L: at(-.2, -.36, .12) },
+  shotgun: { gun: at(.165, -.25, .4), aim: at(0, -.27, .38), R: at(.28, -.43, 0), L: at(-.14, -.4, .26) },
+  smg: { gun: at(.16, -.235, .43), aim: at(0, -.25, .43), R: at(.27, -.43, .05), L: at(-.13, -.4, .3) },
   knife: { gun: at(0, 0, 0), aim: at(0, 0, 0), R: at(.27, -.44, .06), L: at(-.25, -.44, .06) },
 };
 // Keyframes. Reload, left hand: [time, 0 at the gun .. 1 at the magazine .. 2 at the belt, how far the magazine is out]
-const SWAP = { sniper: [[0, 0, 0], [.1, 1, 0], [.17, 1, 0], [.25, 1, .13], [.36, 2, .13], [.45, 2, .13], [.6, 1, .13], [.67, 1, 0], [.72, 1, 0], [.8, 0, 0], [1, 0, 0]], pistol: [[0, 0, 0], [.14, 1, .02], [.28, 2, .12], [.42, 2, .12], [.64, 1, .1], [.74, 1, 0], [.8, 1, 0], [.94, 0, 0], [1, 0, 0]] };
+const SWAP = { sniper: [[0, 0, 0], [.1, 1, 0], [.17, 1, 0], [.25, 1, .13], [.36, 2, .13], [.45, 2, .13], [.6, 1, .13], [.67, 1, 0], [.72, 1, 0], [.8, 0, 0], [1, 0, 0]], smg: [[0, 0, 0], [.1, 1, 0], [.2, 1, .14], [.34, 2, .14], [.46, 2, .14], [.64, 1, .14], [.74, 1, 0], [.82, 1, 0], [.9, 0, 0], [1, 0, 0]],
+  // three times from the belt to underneath, a shell each
+  shotgun: [[0, 0, 0], [.11, 2, .04], [.22, 1, .04], [.25, 1, 0], [.34, 2, 0], [.35, 2, .04], [.46, 1, .04], [.49, 1, 0], [.58, 2, 0], [.59, 2, .04], [.7, 1, .04], [.73, 1, 0], [.82, 0, 0], [1, 0, 0]], pistol: [[0, 0, 0], [.14, 1, .02], [.28, 2, .12], [.42, 2, .12], [.64, 1, .1], [.74, 1, 0], [.8, 1, 0], [.94, 0, 0], [1, 0, 0]] };
 const BOLT = [[0, 0, 0, 0], [.18, .035, .075, .02], [.3, .03, .095, .02], [.5, .035, .09, -.085], [.66, .03, .095, .02], [.78, .035, .075, .02], [1, 0, 0, 0]];   // right hand from the grip: right, up, ahead
 
 // A material lit by two different scenes is set up again every time it changes sides, so the hands have copies
@@ -37,12 +41,13 @@ export class Hands {
     const R = this.R = rig(), body = clone(kit.body.scene), b = this.b = {}, skins = [], m = new THREE.AnimationMixer(body); m.clipAction(R.full.Pistol_Idle_Loop).play(); m.setTime(0); body.updateMatrixWorld(true); body.traverse((o) => { if (o.isBone) b[o.name] = o; if (o.isSkinnedMesh) skins.push(o); });
     const arm = new Set(); for (const n of ['upperarm_r', 'upperarm_l']) { b[n].traverse((o) => arm.add(o)); const q = b[n].getWorldQuaternion(new THREE.Quaternion()); this.rig.add(b[n]); b[n].quaternion.copy(q); b[n].position.set(0, 0, 0); b[n].scale.set(1, 1, 1); } this.shells = []; this.still = ['upperarm', 'lowerarm', 'hand'].flatMap((n) => [`${n}_r`, `${n}_l`]).map((n) => [b[n], b[n].quaternion.clone()]);
     for (const s of skins) { if (/^Low/.test(s.name) || /^Low/.test(s.parent.name)) continue; const g = s.geometry, I = g.attributes.skinIndex, A = g.attributes.skinWeight, idx = g.index, list = [], memo = new Map(), mine = (i) => { if (!memo.has(i)) { let w = 0; for (let j = 0; j < 4; j++) if (arm.has(s.skeleton.bones[I.getComponent(i, j)])) w += A.getComponent(i, j); memo.set(i, w > .9); } return memo.get(i); }; for (let i = 0; i < idx.count; i += 3) { const t = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)]; if (t.every(mine)) list.push(...t); } if (!list.length) continue; const geo = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) geo.setAttribute(n, a); geo.setIndex(list); const o = new THREE.SkinnedMesh(geo, s.material.name === 'M_Main' ? paint(COLORS[0]) : dark); if (s.material.name === 'M_Main') this.shells.push(o); o.bind(s.skeleton, s.bindMatrix); o.frustumCulled = false; this.rig.add(o); }
-    this.guns = WEAPONS.map((w) => { const o = new THREE.Group(); o.add(model(GUNS[w.id].model)); this.rig.add(o); return o; }); this.mags = WEAPONS.map((w) => model(GUNS[w.id].clip ?? 'Sniper_Mag')); this.rig.add(...this.mags); this.rig.traverse((o) => { o.frustumCulled = false; if (o.isMesh) o.material = own(o.material); }); this.hold(this.slot);
+    this.guns = WEAPONS.map((w) => { const o = new THREE.Group(); o.add(model(GUNS[w.id].model)); if (GUNS[w.id].pump) { o.pump = model(GUNS[w.id].pump); o.add(o.pump); } this.rig.add(o); return o; }); this.mags = WEAPONS.map((w) => model(GUNS[w.id].clip ?? 'Sniper_Mag')); this.rig.add(...this.mags); this.rig.traverse((o) => { o.frustumCulled = false; if (o.isMesh) o.material = own(o.material); }); this.hold(this.slot);
   }
   dress({ color, team, teams }) { if (!this.b) this.build(); const c = teams ? TEAMS[team].color : COLORS[color]; for (const s of this.shells) s.material = own(paint(c)); }
   hold(slot) { this.slot = slot; this.guns?.forEach((g, i) => { g.visible = i === slot; }); this.mags?.forEach((m) => { m.visible = false; }); this.mag = this.mags?.[slot]; this.streak.m.visible = false; }
   swap(slot) { if (slot !== this.slot) { this.hold(slot); this.draw = 0; this.k.stop(); this.twist.stop(); this.shot = 9; } }
-  fire(big) { this.k.w = big ? 17 : 30; this.k.hit(1); this.twist.hit((Math.random() < .5 ? -1 : 1) * (.6 + Math.random() * .4)); this.turn.hit(Math.random() * 2 - 1); this.shot = 0; this.blaze.intensity = big ? 9 : 5; }
+  /** g: what fired. */
+  fire(g) { const big = g.scope || g.pellets, soft = g.auto ? .35 : 1; this.k.w = big ? 17 : g.auto ? 44 : 30; this.k.hit(1); this.twist.hit((Math.random() < .5 ? -1 : 1) * (.6 + Math.random() * .4) * soft); this.turn.hit((Math.random() * 2 - 1) * soft); this.shot = 0; this.blaze.intensity = big ? 9 : 5; }
   /** Weight coming down: 1 is a hard landing. */
   thud(n) { this.drop.hit(n); }
   /** The blade meets something and sticks for an instant. */
@@ -63,10 +68,11 @@ export class Hands {
     const d = this.rush * this.rush; pos.x += this.way[0] * d * .05; pos.z -= this.way[1] * d * .075; pos.y -= d * .03; e.x += this.way[1] * d * .16; e.z += this.way[0] * d * .22;
     // climbing takes the weapon down and across for a moment
     const c = smooth(this.climb); pos.y -= c * .11; pos.x += c * .05; e.z += c * .55; e.x += c * .25;
-    const k = this.k.update(dt), held = 1 - this.aim * .5; pos.z -= k * (g.scope ? .15 : .075) * held; pos.y += k * (g.scope ? .012 : .016) * held; e.x -= k * (g.scope ? .17 : .34) * (1 - this.aim * .62); e.z += this.twist.x * (g.scope ? .07 : .11) * held; e.y += this.turn.x * .04 * held;
+    const k = this.k.update(dt), held = 1 - this.aim * .5; pos.z -= k * (g.scope ? .15 : g.pellets ? .14 : g.auto ? .034 : .075) * held; pos.y += k * (g.auto ? .004 : g.scope ? .012 : .016) * held; e.x -= k * (g.scope ? .17 : g.pellets ? .26 : g.auto ? .05 : .34) * (1 - this.aim * .62); e.z += this.twist.x * (g.scope ? .07 : .11) * held; e.y += this.turn.x * .04 * held;
     if (g.melee) { this.knife(dt, p, pos, e, H); return this.shine(sun, lit, yaw); }
-    let bolt = 0, hand = 0, out = 0, wrist; if (load > 0) { [hand, out] = path(SWAP[id], load); const tip = part(load, 0, .12) * (1 - part(load, id === 'sniper' ? .72 : .84, id === 'sniper' ? .84 : 1)), push = bump(load, .62, .76); if (id === 'sniper') { e.z += tip * .5; e.x -= tip * .24; pos.y += tip * .05 + push * .02; pos.x += tip * .03; pos.z += tip * .03; if (load > .8) bolt = (load - .8) / .2; } else { e.z += tip * .42; e.x -= tip * .5; e.y += tip * .3; pos.y += tip * .05 + push * .022; pos.x += tip * .05; } }
+    let bolt = 0, hand = 0, out = 0, wrist; if (load > 0) { [hand, out] = path(SWAP[id], load); const soon = id === 'sniper' || g.pellets, tip = part(load, 0, .12) * (1 - part(load, soon ? .72 : .84, soon ? .84 : 1)), push = bump(load, .62, .76); if (id === 'sniper') { e.z += tip * .5; e.x -= tip * .24; pos.y += tip * .05 + push * .02; pos.x += tip * .03; pos.z += tip * .03; if (load > .8) bolt = (load - .8) / .2; } else { e.z += tip * .42; e.x -= tip * .5; e.y += tip * .3; pos.y += tip * .05 + push * .022; pos.x += tip * .05; } }
     else if (g.scope && this.shot > .26 && this.shot < 1.1) bolt = (this.shot - .26) / .84;
+    const pump = g.pellets ? pumped(this.shot, load) : 0; if (pump) { e.z -= pump * .07; e.x += pump * .05; pos.z -= pump * .012; }
     if (bolt) { const w = bump(bolt, 0, 1); e.z -= w * .16 * (1 - this.aim); e.x -= w * .05; pos.z += bump(bolt, .3, .6) * -.03; }
     const Q = new THREE.Quaternion().setFromEuler(e), gun = this.guns[slot];
     // ---- shoulders move with the weapon when it is drawn
@@ -75,12 +81,12 @@ export class Hands {
     const grab = (s, palm, q, hint) => { const h = b['hand_' + s], w = R.hand[s].grip.clone().applyQuaternion(q).negate().add(palm); reach(b['upperarm_' + s], b['lowerarm_' + s], h, w, hint, 1); face(h, q); return w; }, RH = at(.5, -1, -.25), LH = at(-.55, -1, -.2);
     gun.position.copy(pos); gun.quaternion.copy(Q); const pull = bolt ? path(BOLT, bolt) : [0, 0, 0]; wrist = grab('r', at(...pull).applyQuaternion(Q).add(pos), Q.clone().multiply(R.fist), RH);
     // the left hand: supporting, or fetching a magazine
-    const rest = id === 'pistol' ? null : { p: new V(...G.left), q: facing('fore', 'l', [-.5, .28, .82], [-.35, .93, -.1]) }, well = new V(...G.well), hold = well.clone().add(new V(.012, -.045 - out, 0)); let p0, q0;
+    if (gun.pump) gun.pump.position.z = pump * -.1; const rest = id === 'pistol' ? null : { p: new V(...G.left).add(new V(0, 0, pump * -.1)), q: facing('fore', 'l', [-.5, .28, .82], [-.35, .93, -.1]) }, well = new V(...G.well), hold = well.clone().add(new V(.012, -.045 - out, 0)); let p0, q0;
     if (rest) { p0 = rest.p.clone().applyQuaternion(Q).add(pos); q0 = Q.clone().multiply(rest.q); } else { q0 = Q.clone().multiply(R.stand.hand_l); p0 = R.stand.cup.clone().applyQuaternion(Q).add(wrist).add(R.hand.l.grip.clone().applyQuaternion(q0)); }
     if (hand > 0) { const pm = hold.applyQuaternion(Q).add(pos), qm = Q.clone().multiply(facing('fpMag', 'l', [-.55, .75, .35], [-.75, -.3, .55])), belt = at(-.12, -.55, .22); p0.lerp(pm, clamp01(hand)); q0.slerp(qm, clamp01(hand)); if (hand > 1) p0.lerp(belt, hand - 1); }
     grab('l', p0, q0, LH);
     // the magazine sits in the gun, or travels with the hand
-    const moving = load > 0 && out > .001 && hand < 1.98; this.mag.visible = G.clip ? !(load > .36 && load < .45) : moving; const seat = G.clip ? new V(0, 0, 0) : new V(0, .01, -.11), s = G.clip ? 1 : .55; this.mag.scale.setScalar(s); if (hand > 1) { this.mag.position.copy(p0).sub(new V(...G.well).add(new V(.012, -.045, 0)).applyQuaternion(Q)).add(seat.applyQuaternion(Q)); } else this.mag.position.copy(seat.add(new V(0, -out, 0)).applyQuaternion(Q)).add(pos); this.mag.quaternion.copy(Q);
+    const moving = load > 0 && out > .001 && hand < 1.98; this.mag.visible = G.clip ? !(load > .36 && load < .45) : moving; const seat = G.clip ? new V(0, 0, 0) : new V(0, .01, -.11), s = G.clip ? 1 : g.pellets ? .36 : .55; this.mag.scale.setScalar(s); if (hand > 1) { this.mag.position.copy(p0).sub(new V(...G.well).add(new V(.012, -.045, 0)).applyQuaternion(Q)).add(seat.applyQuaternion(Q)); } else this.mag.position.copy(seat.add(new V(0, -out, 0)).applyQuaternion(Q)).add(pos); this.mag.quaternion.copy(Q);
     this.muzzle = new V(...G.muzzle).applyQuaternion(gun.quaternion).add(gun.position); this.blaze.position.copy(this.muzzle);
     this.shine(sun, lit, yaw);
   }

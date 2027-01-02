@@ -4,7 +4,7 @@ import { save } from './save.js';
 
 const OPEN = 20000, HOME = `${import.meta.env.BASE_URL}sounds/`, LOOPS = ['heart', 'hum', 'music'], MOST = 30;
 // How many takes each sound has. They rotate, so the same take never plays twice running.
-const TAKES = { sniper: 3, pistol: 4, step: 6, impact: 4, whiz: 3, hurt: 3, hit: 0, head: 0, kill: 0, bolt: 0, empty: 0, magout: 0, magin: 0, latch: 0, rack: 0, charge: 0, draw: 2, die: 2, land: 2, jump: 0, dash: 0, lift: 0, fell: 0, slash: 3, parry: 0, clash: 2, cut: 2, health: 0, click: 0, hover: 0, open: 0, close: 0, scopein: 0, scopeout: 0, medal: 0, warn: 0, respawn: 0, far: 4 };
+const TAKES = { sniper: 3, pistol: 4, shotgun: 3, smg: 5, pump: 0, shell: 0, step: 6, impact: 4, whiz: 3, hurt: 3, hit: 0, head: 0, kill: 0, bolt: 0, empty: 0, magout: 0, magin: 0, latch: 0, rack: 0, charge: 0, draw: 2, die: 2, land: 2, jump: 0, dash: 0, lift: 0, fell: 0, slash: 3, parry: 0, clash: 2, cut: 2, take: 0, click: 0, hover: 0, open: 0, close: 0, scopein: 0, scopeout: 0, medal: 0, warn: 0, respawn: 0, far: 4 };
 const CAPS = { step: 7, impact: 5, whiz: 3, shot: 12, slam: 8, ui: 5, hurt: 3 };
 let ctx, mood, out, beds, room, noise, mine = [], voices = [], farTimer = 0;
 const ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }, last = {}, bank = {}, turn = {}, want = {}, going = {};
@@ -84,8 +84,10 @@ function distant() { clearTimeout(farTimer); if (!want.hum) return; farTimer = s
 // A plain sound: a recording if it is here, otherwise the stand-in.
 function play(name, { at, v = .3, kind = name, every = 0, or, ...more } = {}) { if (!ctx || (every && often(name, every))) return null; const g = spot(kind, at, v, more); if (g && !tape(g, name, more)) or?.(g); return g; }
 const own = (g, at) => { if (g && !at) mine.push(g.voice); }, drop = () => { for (const v of mine) hush(v); mine = []; };
-const RELOAD = { // when each part is heard, in seconds: 2.5 for the sniper, 1.15 for the pistol
+const RELOAD = { // when each part is heard, in seconds: 2.5 for the sniper, 1.15 for the pistol, 2.1 for the shotgun, 1.5 for the SMG
   sniper: [['latch', .02, .8, .9], ['rack', .16, .7, .85], ['magout', .48, .9, .9], ['magin', 1.28, 1, .9], ['charge', 1.5, .5, 1], ['bolt', 1.93, 1, 1]],
+  shotgun: [['shell', .48, .9, 1], ['shell', .98, .9, 1.05], ['shell', 1.49, .9, 1.1], ['pump', 1.74, 1, 1.1]],
+  smg: [['magout', .05, .9, 1.05], ['magin', .62, 1, 1.05], ['rack', 1.08, 1, 1]],
   pistol: [['magout', .03, .8, 1.15], ['magin', .44, .9, 1.15], ['rack', .8, .9, 1.1]],
 };
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
@@ -94,14 +96,16 @@ const ui = { kind: 'ui', rank: 2 };
 
 export const sound = {
   shot(id, at) {
-    if (!ctx || (at && often('s' + id + Math.round(at[0]) + Math.round(at[2]), 24))) return; const big = id === 'sniper'; if (!at) drop();
-    const g = spot('shot', at, (big ? 1.05 : .88) * (at ? .95 : 1), { reach: big ? 20 : 13, rank: at ? 4 : 6, len: .3, echo: at ? (big ? .9 : .5) : big ? .6 : .26 }); if (!g) return;
+    if (!ctx || (at && often('s' + id + Math.round(at[0]) + Math.round(at[2]), 24))) return; const big = id === 'sniper' || id === 'shotgun', light = id === 'smg'; if (!at) drop();
+    const g = spot('shot', at, (big ? 1.05 : light ? .6 : .88) * (at ? .95 : 1), { reach: big ? 20 : 13, rank: at ? 4 : 6, len: .3, echo: at ? (big ? .9 : light ? .3 : .5) : big ? .6 : light ? .14 : .26 }); if (!g) return;
     // Your own gun has layers the others do not: a crack at the front, and a blow low down that you feel more than hear
-    if (!at) { if (big) { hiss(g, { len: .035, from: 9000, end: 3800, v: .3 }); tone(g, { len: .5, from: 105, end: 29, v: 1.15 }); hiss(g, { t: .01, len: .26, from: 420, end: 60, v: .55 }); } else { hiss(g, { len: .022, from: 8000, end: 3600, v: .22 }); tone(g, { len: .17, from: 165, end: 44, v: .95 }); hiss(g, { t: .004, len: .09, from: 600, end: 110, v: .4 }); } }
-    if (tape(g, id, { vary: .035, rate: big ? .94 : .86 })) return;
+    if (!at) { if (big) { hiss(g, { len: .035, from: 9000, end: 3800, v: .3 }); tone(g, { len: .5, from: 105, end: 29, v: 1.15 }); hiss(g, { t: .01, len: .26, from: 420, end: 60, v: .55 }); } else if (light) { hiss(g, { len: .016, from: 8000, end: 3600, v: .16 }); tone(g, { len: .075, from: 190, end: 60, v: .6 }); } else { hiss(g, { len: .022, from: 8000, end: 3600, v: .22 }); tone(g, { len: .17, from: 165, end: 44, v: .95 }); hiss(g, { t: .004, len: .09, from: 600, end: 110, v: .4 }); } }
+    if (tape(g, id, { vary: .035, rate: light ? 1 : big ? .94 : .86 })) return;
     if (big) { hiss(g, { len: .55, from: 7500, end: 160, v: .3 }); tone(g, { len: .24, from: 900, end: 40, type: 'sawtooth', v: .4 }); } else { hiss(g, { len: .11, from: 5600, end: 800, v: .6 }); tone(g, { len: .1, from: 1300, end: 180, type: 'square', v: .25 }); }
   },
   bolt(at) { const g = play('bolt', { at, v: .34, reach: 5, rank: 3, or: (g) => { for (const t of [.02, .22]) hiss(g, { t, len: .06, from: 3000, end: 1500, type: 'bandpass', v: 1, q: 2 }); } }); own(g, at); },
+  /** The fore-end of a shotgun, back and forth. */
+  pump(at) { const g = play('pump', { at, v: .36, reach: 5, rank: 3, or: (g) => { for (const t of [0, .17]) hiss(g, { t, len: .06, from: 2600, end: 1200, type: 'bandpass', v: 1, q: 2 }); } }); own(g, at); },
   impact(at, big) { play('impact', { at, v: big ? .85 : .55, rate: big ? .8 : 1, reach: big ? 11 : 7, echo: big ? .4 : .15, every: 18, vary: .12, or: (g) => { hiss(g, { len: .05, from: 6000, end: 2500, type: 'bandpass', v: .9 }); tone(g, { len: .12, from: 2300, end: 1900, v: .3 }); } }); },
   whiz(at) { play('whiz', { at, v: .7, reach: 6, every: 50, rank: 3, vary: .1, or: (g) => hiss(g, { len: .2, from: 5200, end: 900, type: 'bandpass', v: .9, q: 3 }) }); },
   hit(head, hard = .4) { const g = play(head ? 'head' : 'hit', { v: head ? .66 : .85, kind: 'hit', rank: 6, len: .1, vary: .03, or: (g) => { tone(g, { len: .06, from: head ? 1900 : 1150, end: head ? 1500 : 900, type: 'square', v: .35 }); if (head) tone(g, { t: .05, len: .1, from: 2500, end: 2300, v: .5 }); } }); if (g) tone(g, { len: .05, from: head ? 2100 : 1400, end: head ? 1700 : 1000, type: 'triangle', v: .4 }); if (g) { tone(g, { len: .07 + hard * .07, from: 210, end: 62, v: .55 + hard * .4 }); hiss(g, { len: .03, from: 1500, end: 300, v: .25 }); } },
@@ -110,7 +114,7 @@ export const sound = {
   hurt(hard = .4) { const g = play('hurt', { v: .7 + hard * .3, every: 90, rank: 5, or: (g) => { hiss(g, { len: .12, from: 700, end: 150, v: .9 }); tone(g, { len: .12, from: 170, end: 70, type: 'sawtooth', v: .35 }); } }); if (g) tone(g, { len: .2, from: 130, end: 45, v: .8 }); },
   die(at) { play('die', { at, v: .5, rank: 4, or: (g) => tone(g, { len: .35, from: 420, end: 90, type: 'triangle', v: .7 }) }); },
   reload(id, at) { if (!ctx) return; const g = spot('reload', at, at ? .3 : .34, { reach: 5, rank: 3, len: 1 }); if (!g) return; if (!at) drop(); own(g, at); for (const [name, t, v, rate] of RELOAD[id] || RELOAD.pistol) if (!tape(g, name, { t, v, rate, vary: .03 })) { if (name === 'charge') tone(g, { t, len: .4, from: 180, end: 620, v: .2 }); else hiss(g, { t, len: .07, from: 2400, end: 1300, type: 'bandpass', v: v, q: 2 }); } },
-  draw(id) { if (!ctx) return; if (id === 'knife') { drop(); play('parry', { v: .22, kind: 'draw', rate: .85, rank: 3 }); return; } drop(); play(id === 'sniper' ? 'draw1' : 'draw2', { v: .24, kind: 'draw', rank: 3, or: (g) => hiss(g, { len: .07, from: 1700, end: 3000, type: 'bandpass', v: .9 }) }); },
+  draw(id) { if (!ctx) return; if (id === 'knife') { drop(); play('parry', { v: .22, kind: 'draw', rate: .85, rank: 3 }); return; } drop(); play(id === 'sniper' || id === 'shotgun' ? 'draw1' : 'draw2', { v: .24, kind: 'draw', rank: 3, or: (g) => hiss(g, { len: .07, from: 1700, end: 3000, type: 'bandpass', v: .9 }) }); },
   empty() { play('empty', { v: .36, every: 200, rank: 3, or: (g) => tone(g, { len: .03, from: 900, end: 700, type: 'square', v: .5 }) }); },
   step(at, hard) { const g = play('step', { at, v: (at ? .32 : .22) * (hard ? 1.35 : 1), reach: 6.5, every: at ? 0 : 90, rank: at ? 2 : 1, vary: .09, rate: hard ? 1.05 : .95, or: (g) => hiss(g, { len: .07, from: hard ? 1400 : 900, end: 160, v: .9 }) }); if (g && !at) tone(g, { len: .06, from: 100, end: 52, v: hard ? .6 : .35 }); },
   jump(at) { play('jump', { at, v: .15, reach: 5, or: (g) => hiss(g, { len: .12, from: 400, end: 1200, type: 'bandpass', v: .9 }) }); },
@@ -125,7 +129,8 @@ export const sound = {
   parry(at) { play('parry', { at, v: .3, reach: 6, rank: 3, or: (g) => tone(g, { len: .08, from: 1500, end: 2100, type: 'triangle', v: .4 }) }); },
   clash(at) { play('clash', { at, v: .75, reach: 15, rank: 5, vary: .04, or: (g) => { hiss(g, { len: .06, from: 8000, end: 3000, v: .8 }); for (const f of [2300, 3470]) tone(g, { len: .4, from: f, v: .35 }); } }); },
   cut(at) { play('cut', { at, v: .55, reach: 8, rank: 4, or: (g) => hiss(g, { len: .1, from: 2600, end: 300, v: 1 }) }); },
-  take() { play('health', { v: .34, kind: 'take', rank: 3, vary: .01, or: (g) => [0, 4, 7].forEach((n, i) => tone(g, { t: i * .06, len: .14, from: 520 * 2 ** (n / 12), type: 'triangle', v: .5 })) }); },
+  /** A gun out of a crate. */
+  take(at) { play('take', { at, v: .34, reach: 7, rank: 3, vary: .01, or: (g) => [0, 4, 7].forEach((n, i) => tone(g, { t: i * .06, len: .14, from: 520 * 2 ** (n / 12), type: 'triangle', v: .5 })) }); },
   scope(on) { play(on ? 'scopein' : 'scopeout', { v: .15, kind: 'scope', rank: 2, vary: .02, or: (g) => tone(g, { len: .07, from: on ? 700 : 1100, end: on ? 1100 : 700, v: .5 }) }); },
   click() { play('click', { ...ui, v: .3, vary: .02, or: (g) => tone(g, { len: .05, from: 480, end: 720, type: 'triangle', v: .7 }) }); },
   hover() { play('hover', { ...ui, v: .26, every: 35, vary: .03, or: (g) => tone(g, { len: .03, from: 1200, v: .5 }) }); },

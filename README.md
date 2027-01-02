@@ -1,6 +1,6 @@
 # Scifi Shooter
 
-A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, a pistol and a knife. Space jumps, and jumps again in the air; push towards a crate or an edge within reach to climb it; Shift dashes, on the ground or in the air. Falling off kills you, but there are rails wherever there is nothing below: they stop you on foot, and a jump goes over them. Hurting somebody another player finishes counts as an assist.
+A fast first-person shooter for the browser. Free-for-all and team deathmatch across floating neon rooftops, with a sniper, a pistol and a knife, and a shotgun and an SMG to find. Space jumps, and jumps again in the air; push towards a crate or an edge within reach to climb it; Shift dashes, on the ground or in the air. Falling off kills you, but there are rails wherever there is nothing below: they stop you on foot, and a jump goes over them. Crates all over the map hold a shotgun, an SMG or a pistol, each in a light of its own colour: E takes it in place of your second weapon, until you die. An empty crate has another one after 15 seconds. Health comes back by itself 4 seconds after the last hit. Hurting somebody another player finishes counts as an assist.
 
 A match ends on its last kill: bullet time with the camera on the shot, then VICTORY or DEFEAT over the winner, and only then the scores (`src/finale.js`).
 

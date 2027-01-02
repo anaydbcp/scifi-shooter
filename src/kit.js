@@ -28,5 +28,7 @@ export const painted = new THREE.MeshStandardMaterial({ vertexColors: true, roug
 /** Layer 1 is what the sun sees. Nothing is drawn on screen from it. */
 export const SHADE = 1;
 const made = {}, still = new THREE.Matrix4();
+/** A whole weapon from its pieces. g: one of GUNS. */
+export function weapon(g) { const o = new THREE.Group(); o.add(model(g.model)); if (g.clip) o.add(model(g.clip)); if (g.pump) { o.pump = model(g.pump); o.add(o.pump); } return o; }
 /** A single loose model, for things that move or vanish. */
 export function model(name) { const m = new THREE.Mesh(made[name] ??= join(kit.models[name].map((part) => ({ part, m: still }))), painted); m.castShadow = true; m.layers.enable(SHADE); return m; }

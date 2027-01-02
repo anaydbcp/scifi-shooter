@@ -1,6 +1,8 @@
-// Draws the rooftops: platforms, neon, the night, the other roofs out in it, pickups and light.
+// Draws the rooftops: platforms, neon, the night, the other roofs out in it, guns on their crates and light.
 import * as THREE from 'three';
-import { kit, join, model, painted, SHADE } from './kit.js';
+import { kit, join, weapon, painted, SHADE } from './kit.js';
+import { GUNS } from './guns.js';
+import { WEAPONS } from '../shared/config.js';
 import { World } from '../shared/world.js';
 
 const PICK = new THREE.Ray(), V = new THREE.Vector3(), U = new THREE.Vector3(), AT = new THREE.Vector3(), CELL = 2, CHUNK = 20, SIDE = new THREE.Vector3(0, 0, 1), SUN = new THREE.Vector3(-26, 46, 20), HAZE = '#07080c', worlds = [];
@@ -28,8 +30,12 @@ export class Stage {
     this.city = skyline(); G.add(this.city);
     // ---- launch pads
     this.lifts = world.lifts.map((l) => [0, 1, 2].map(() => { const r = own(new THREE.Mesh(new THREE.RingGeometry(.78, .88, 40), new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }))); r.rotation.x = -Math.PI / 2; r.position.set(l.x, l.y, l.z); return r; }));
-    // ---- pickups
-    this.pads = world.pads.map((p) => { const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); const ring = new THREE.Mesh(new THREE.RingGeometry(.52, .6, 40), new THREE.MeshBasicMaterial({ color: '#5cf0a0', transparent: true, opacity: .95 })); ring.rotation.x = -Math.PI / 2; ring.position.y = .07; const item = model('Pickup_Health'); item.scale.setScalar(1.25); g.add(ring, item); G.add(g); return { g, ring, item, up: true }; });
+    // ---- crates: what is in one turns in the air above it, in a shaft of light of its own colour that shows from far off
+    this.crates = world.crates.map((c) => {
+      const g = new THREE.Group(), glow = (geo, o) => { const m = own(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, ...o }))); g.add(m); return m; }; g.position.set(c.x, c.y, c.z); G.add(g);
+      const ring = glow(new THREE.RingGeometry(.74, .82, 40), { blending: THREE.NormalBlending }), shaft = glow(new THREE.CylinderGeometry(.2, .3, 3.2, 24, 1, true), { map: fade() }); ring.rotation.x = -Math.PI / 2; ring.position.y = .03; shaft.position.y = .74 + 1.6;
+      const items = {}; for (const id of Object.keys(GUNS)) if (GUNS[id].tint) { const o = items[id] = new THREE.Group(), m = weapon(GUNS[id]), box = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()); m.position.copy(box).negate(); o.add(m); o.scale.setScalar(id === 'pistol' ? 2 : 1.5); o.visible = false; g.add(o); } return { ...c, g, ring, shaft, items, born: 9 };
+    }); this.crates.forEach((c, i) => this.crate(i, c.w));
     return world;
   }
   /** What is drawn where a shot ends: solid boxes stand in for round things, so a hole has to look for the real surface. from: just before the wall, u: which way. */
@@ -38,10 +44,14 @@ export class Stage {
     for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[1]; z <= hi[1]; z++) for (const t of cells.get(x * 1000 + z) || []) { if (!PICK.intersectTriangle(t.a, t.b, t.c, true, AT)) continue; const d = AT.distanceTo(V); if (d < best) { best = d; n = t; } }
     return n && { p: from.map((v, i) => v + u[i] * best), n: new THREE.Triangle(n.a, n.b, n.c).getNormal(AT).toArray() };
   }
-  pad(i, up) { const p = this.pads[i]; if (!p) return; p.up = up; p.item.visible = up; p.ring.material.opacity = up ? .95 : .2; }
-  update(dt, near) { this.t += dt; for (const p of this.pads) { p.item.rotation.y += dt * 1.8; p.item.position.y = .85 + Math.sin(this.t * 2.4 + p.g.position.x) * .07; } this.lifts.forEach((l, k) => l.forEach((r, i) => { const u = (this.t * 1.1 + i / 3) % 1; r.position.y = this.world.lifts[k].y + .32 + u * 1.9; r.material.opacity = Math.sin(u * Math.PI) * .8; r.scale.setScalar(1 - u * .3); })); this.dome.position.set(near.x, 0, near.z); }
+/** w: the gun in crate i from now on, or 0. */
+  crate(i, w) { const c = this.crates[i]; if (!c) return; if (w && !c.w) c.born = 0; c.w = w; const id = w ? WEAPONS[w].id : ''; for (const k in c.items) c.items[k].visible = k === id; c.shaft.visible = !!w; c.ring.material.color.set(w ? GUNS[id].tint : '#55606f'); c.ring.material.opacity = w ? .95 : .16; if (w) c.shaft.material.color.set(GUNS[id].tint); }
+  update(dt, near) { this.t += dt; for (const c of this.crates) { if (!c.w) continue; c.born += dt; const o = c.items[WEAPONS[c.w].id], k = Math.min(1, c.born / .35); o.rotation.y += dt * 1.8; o.position.y = 1.2 + Math.sin(this.t * 2.4 + c.x) * .06 - (1 - k) * .6; c.shaft.material.opacity = (.07 + Math.min(1, Math.hypot(c.x - near.x, c.z - near.z) / 16) * .45) * k; }   // faint when you stand in front of it
+     this.lifts.forEach((l, k) => l.forEach((r, i) => { const u = (this.t * 1.1 + i / 3) % 1; r.position.y = this.world.lifts[k].y + .32 + u * 1.9; r.material.opacity = Math.sin(u * Math.PI) * .8; r.scale.setScalar(1 - u * .3); })); this.dome.position.set(near.x, 0, near.z); }
   clear() { if (!this.group) return; this.scene.remove(this.group); this.group.traverse((m) => { if (m.userData.own) m.geometry.dispose(); if (m.userData.paint) m.material.dispose(); }); this.group = null; }
 }
+/** White at the bottom and gone at the top, for a shaft of light. */
+let faded; const fade = () => { if (faded) return faded; const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d'), f = g.createLinearGradient(0, 64, 0, 0); f.addColorStop(0, '#fff'); f.addColorStop(.5, '#555'); f.addColorStop(1, '#000'); g.fillStyle = f; g.fillRect(0, 0, 4, 64); return (faded = new THREE.CanvasTexture(c)); };
 /** Every drawn triangle, by the squares of floor it is above. */
 function sorted(meshes) { const cells = new Map(); for (const m of meshes) { const p = m.geometry.attributes.position, i = m.geometry.index, at = (k) => new THREE.Vector3().fromBufferAttribute(p, i.getX(k)), c = (v) => Math.floor(v / CELL); for (let k = 0; k < i.count; k += 3) { const t = { a: at(k), b: at(k + 1), c: at(k + 2) }, xs = [t.a.x, t.b.x, t.c.x], zs = [t.a.z, t.b.z, t.c.z]; for (let x = c(Math.min(...xs)); x <= c(Math.max(...xs)); x++) for (let z = c(Math.min(...zs)); z <= c(Math.max(...zs)); z++) { const key = x * 1000 + z; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(t); } } } return cells; }
 /** More roofs like these, hanging in the dark all round. Plain copies, already shaded, so they cost next to nothing. */

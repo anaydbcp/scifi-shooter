@@ -1,5 +1,5 @@
 // Numbers both sides agree on. Change anything here that alters the simulation and bump VERSION.
-export const VERSION = 11;
+export const VERSION = 12;
 export const STEP = 1 / 60;          // one command covers this much time
 export const TICK_MS = 50;           // server tick
 export const INTERP_MS = 110;        // how far in the past other fighters are drawn
@@ -22,12 +22,15 @@ export function launch(from, to, over = 1.6) {
 // Changing weapon takes draw seconds. A click that comes up to early seconds too soon still counts.
 export const READY = { draw: .15, early: .12, settle: .2 };
 
-// The same three for everybody. The place in this list is also the key you press, less one.
+// Everybody starts with the first three, on the keys 1 to 3. The others are in crates and take the place of the second.
+// auto: fires for as long as you hold the button. pellets: how many leave the barrel at once; dmg is for each.
 // bloom: what each shot adds to the spread, up to top, until the trigger rests. far, least: where damage stops falling, and at what share.
 export const WEAPONS = [
   { id: 'sniper', name: 'Sniper', dmg: 82, rate: 1.25, mag: 5, reload: 2.5, spread: .045, bloom: 0, top: 0, near: 200, far: 300, least: 1, zoom: 17, scope: true, kick: .05 },
   { id: 'pistol', name: 'Pistol', dmg: 34, rate: .24, mag: 9, reload: 1.15, spread: .004, bloom: .007, top: .025, near: 22, far: 50, least: .55, zoom: 54, kick: .024 },
   { id: 'knife', name: 'Knife', dmg: 50, rate: .42, mag: 1, spread: 0, bloom: 0, top: 0, near: 200, far: 300, least: 1, zoom: 74, melee: true, kick: 0 },
+  { id: 'shotgun', name: 'Shotgun', dmg: 16, pellets: 9, rate: .85, mag: 6, reload: 2.1, spread: .07, bloom: 0, top: 0, near: 6, far: 22, least: .2, zoom: 62, kick: .045 },
+  { id: 'smg', name: 'SMG', dmg: 15, rate: .08, mag: 32, reload: 1.5, spread: .01, bloom: .0016, top: .03, near: 13, far: 36, least: .45, zoom: 58, auto: true, kick: .005 },
 ];
 export const W = Object.fromEntries(WEAPONS.map((w, i) => [w.id, i]));
 export const HEADSHOT = 1.6;
@@ -37,7 +40,7 @@ export const HEADSHOT = 1.6;
 export const KNIFE = { reach: 2.7, wide: .75, blow: .09, guard: .34, front: 1.25, rest: .85, stun: .8 };
 
 // Buttons held down during one command
-export const B = { fire: 1, aim: 2, jump: 4, dash: 8, reload: 16, wave: 32 };
+export const B = { fire: 1, aim: 2, jump: 4, dash: 8, reload: 16, wave: 32, take: 64 };
 // What other players see of a fighter
 export const F = { alive: 1, ground: 2, fire: 4, reload: 8, aim: 16, dash: 32, safe: 64, wave: 128, guard: 256, stun: 512 };
 
@@ -49,5 +52,8 @@ export const MODES = {
   tdm: { id: 'tdm', letter: 'T', name: 'Team deathmatch', goal: 35, time: 600, fill: 6, full: 10, respawn: 3.5 },
 };
 export const OVER_TIME = 16, SAFE_TIME = 2;
-export const REGEN = { wait: 6, rate: 9 };
+// Health comes back by itself: wait seconds after the last hit, rate a second
+export const REGEN = { wait: 4, rate: 20 };
+// Crates: how close you have to be, and how many seconds until the next gun is in one. What can be in them, as often as it is listed
+export const CRATE = { reach: 2, back: 15, guns: ['shotgun', 'shotgun', 'smg', 'smg', 'pistol'] };
 export const BOT_NAMES = ['Biscuit', 'Gravel', 'Pickles', 'Sarge', 'Noodle', 'Torque', 'Mango', 'Dozer', 'Waffles', 'Crouton', 'Bramble', 'Spanner', 'Turnip', 'Gasket', 'Pepper', 'Moose'];

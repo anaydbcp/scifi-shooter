@@ -15,7 +15,7 @@ export const LUNGE = 4.7;
 export class World {
   /** Launch pads say either how they throw you (vx, vy, vz) or where you should land (to: [x, z, y]). */
   constructor(index, map = MAPS[index], f = furnish(map)) {
-    this.index = index; this.map = map; this.parts = f.parts; this.pads = f.pads; this.lifts = f.lifts.map((l) => (l.vy === undefined ? { ...l, ...launch([l.x, l.y, l.z], [l.to[0], l.to[2], l.to[1]]) } : l)); this.half = map.half; this.boxes = f.boxes;
+    this.index = index; this.map = map; this.parts = f.parts; this.crates = f.crates; this.lifts = f.lifts.map((l) => (l.vy === undefined ? { ...l, ...launch([l.x, l.y, l.z], [l.to[0], l.to[2], l.to[1]]) } : l)); this.half = map.half; this.boxes = f.boxes;
     this.n = Math.ceil((map.half * 2 + 4) / CELL); this.low = -map.half - 2; this.grid = Array.from({ length: this.n * this.n }, () => []);
     for (const b of this.boxes) { const [x0, x1] = [this.cell(b[0] - .6), this.cell(b[3] + .6)], [z0, z1] = [this.cell(b[2] - .6), this.cell(b[5] + .6)]; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) this.grid[z * this.n + x].push(b); }
   }

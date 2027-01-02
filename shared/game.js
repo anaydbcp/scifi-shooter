@@ -1,19 +1,19 @@
 // The rules. A room on the server owns one Game, and so does the browser when you play offline.
-import { STEP, WEAPONS, W, KNIFE, B, F, MODES, HEADSHOT, HIGHEST_REWIND, OVER_TIME, SAFE_TIME, REGEN, HP, ASSIST, BOT_NAMES, COLORS } from './config.js';
+import { STEP, WEAPONS, W, KNIFE, B, F, MODES, HEADSHOT, HIGHEST_REWIND, OVER_TIME, SAFE_TIME, REGEN, CRATE, HP, ASSIST, BOT_NAMES, COLORS } from './config.js';
 import { MAPS } from './maps.js';
 import { World } from './world.js';
-import { fresh, copy, step, eye, stray, strike, cut, dice, facing } from './fighter.js';
+import { fresh, copy, step, equip, handy, eye, stray, strike, cut, dice, facing } from './fighter.js';
 import { Brain } from './bots.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
-const PAD = { health: { back: 14, hp: 75 } }, FELL = -3, BLAME = 6000;   // a fall counts for whoever hit you in the last 6 s
+const FELL = -3, BLAME = 6000;   // a fall counts for whoever hit you in the last 6 s
 export class Game {
   /** people: a private match. Nobody but those who join, on the sides they chose, and one match only. */
   constructor({ mode = 'ffa', map = 0, online = false, people = false, skill = 'normal', rnd = Math.random } = {}) { this.mode = MODES[mode]; this.online = online; this.people = people; this.skill = skill; this.rnd = rnd; this.now = 0; this.fighters = new Map(); this.nextId = 1; this.events = []; this.names = [...BOT_NAMES].sort(() => rnd() - .5); this.start(map); }
 
   // ---- matches
   start(map) {
-    this.world = new World(map % MAPS.length); this.world.nav(); this.map = this.world.index; this.pads = this.world.pads.map((p) => ({ ...p, up: true, at: 0 })); this.phase = 'play'; this.until = this.mode.time ? this.now + this.mode.time * 1000 : 0; this.teams = [0, 0]; this.best = null; this.events.push(['map', this.map]);
+    this.world = new World(map % MAPS.length); this.world.nav(); this.map = this.world.index; this.crates = this.world.crates.map((c) => ({ ...c, at: 0 })); this.phase = 'play'; this.until = this.mode.time ? this.now + this.mode.time * 1000 : 0; this.teams = [0, 0]; this.best = null; this.events.push(['map', this.map]);
     for (const e of this.fighters.values()) { e.kills = e.assists = e.deaths = e.score = e.streak = 0; e.alive = false; } this.balance(); for (const e of this.fighters.values()) this.spawn(e);
     this.roster = this.fresh = true;
   }
@@ -55,16 +55,21 @@ export class Game {
       this.run(e, { s: s | 0, x, z, yaw, pitch, b: b | 0, w: w | 0 }, at);
     }
   }
-  run(e, cmd, at) { e.cmd = cmd; if (cmd.b & (B.fire) && e.safe > this.now) e.safe = Math.min(e.safe, this.now + 100); step(e.p, cmd, this.world, (what, data) => { if (e.alive) this.did(e, what, data, at); }); }
+  run(e, cmd, at) { e.cmd = cmd; if (cmd.b & (B.fire) && e.safe > this.now) e.safe = Math.min(e.safe, this.now + 100); step(e.p, cmd, this.world, (what, data) => { if (e.alive) this.did(e, what, data, at); }); if (cmd.b & B.take && e.alive) this.take(e); }
 
   did(e, what, data, at) {
     const p = e.p; if (what === 'swing') { e.side = e.side ? 0 : 1; this.events.push(['swing', e.id, e.side]); } else if (what === 'slash') this.slash(e, at);
     if (what === 'fire') {
       const g = WEAPONS[data.w], rnd = dice(e.id, p.seq), from = eye(p), d = facing(p.yaw, p.pitch);
       e.shot = this.now;
-      const v = stray(d, data.wide, rnd), h = this.cast(e, from, v, 220, at), end = v.map((q, k) => from[k] + q * h.t); this.events.push(['f', e.id, data.w, end.map(r2)]);
+      // Everything that leaves the barrel at once is one blow to each fighter it meets
+      const ends = [], met = new Map(); for (let i = 0; i < (g.pellets || 1); i++) {
+        const v = stray(d, data.wide, rnd), h = this.cast(e, from, v, 220, at), end = v.map((q, k) => from[k] + q * h.t); ends.push(end.map(r2)); if (!h.who) continue;
+        const fall = h.t <= g.near ? 1 : h.t >= g.far ? g.least : 1 - (1 - g.least) * (h.t - g.near) / (g.far - g.near), dmg = g.dmg * fall * (h.head ? HEADSHOT : 1), m = met.get(h.who) || { dmg: 0, head: 0, end }; m.dmg += dmg; if (h.head) m.head += dmg; met.set(h.who, m);
+      }
+      this.events.push(['f', e.id, data.w, ...ends]);
       // A sniper shot to the head always kills
-      if (h.who) { const fall = h.t <= g.near ? 1 : h.t >= g.far ? g.least : 1 - (1 - g.least) * (h.t - g.near) / (g.far - g.near); this.hurt(h.who, h.head && g.scope ? Math.max(h.who.max, g.dmg * HEADSHOT) : g.dmg * fall * (h.head ? HEADSHOT : 1), e, data.w, h.head, end); }
+      for (const [who, m] of met) { const head = m.head > m.dmg / 2; this.hurt(who, head && g.scope ? Math.max(who.max, g.dmg * HEADSHOT) : m.dmg, e, data.w, head, m.end); }
     }
   }
   // ---- knives
@@ -105,17 +110,14 @@ export class Game {
       else if (e.alive && this.phase !== 'over') { const c = e.brain.think(e, this, dt); for (let i = 0; i < Math.round(dt / STEP) && e.alive; i++) this.run(e, { ...c, s: e.p.seq + 1, w: i ? -1 : c.w, b: i && c.b & B.jump ? c.b & ~B.jump : c.b }, t); }
       if (!e.alive) { if (this.phase !== 'over' && t >= e.back) this.spawn(e); continue; }
       if (e.hp >= e.max && e.by?.size) e.by.clear(); e.hist.push([t, e.p.x, e.p.y, e.p.z]); if (e.hist.length > 14) e.hist.shift(); if (e.hp < e.max && t - e.hurtAt > REGEN.wait * 1000) e.hp = Math.min(e.max, e.hp + REGEN.rate * dt);
-      if (e.p.y < this.world.map.deep) this.fall(e); else this.pick(e);
+      if (e.p.y < this.world.map.deep) this.fall(e);
     }
-    this.pads.forEach((q, i) => { if (!q.up && t > q.at) { q.up = true; this.events.push(['pad', i, 1]); } });
+    this.crates.forEach((c, i) => { if (!c.w && t > c.at) { c.w = W[CRATE.guns[(this.rnd() * CRATE.guns.length) | 0]]; this.events.push(['crate', i, c.w]); } });
     this.referee();
     if (this.fresh || t - (this.told || 0) > 5000) { this.told = t; this.fresh = false; this.events.push(['board', this.board()]); } if (this.roster) { this.roster = false; this.events.push(['who', this.who()]); }
   }
-  pick(e) {
-    const p = e.p; this.pads.forEach((q, i) => { if (!q.up || Math.hypot(q.x - p.x, q.z - p.z) > 1.15 || Math.abs(q.y - p.y) > 1.3) return;
-      if (e.hp >= e.max) return; e.hp = Math.min(e.max, e.hp + PAD[q.kind].hp);
-      q.up = false; q.at = this.now + PAD[q.kind].back * 1000; this.events.push(['pad', i, 0], ['got', e.id, q.kind]); });
-  }
+  /** Somebody asks for what is in the crate in front of them. */
+  take(e) { const i = handy(e.p, this.crates), c = this.crates[i]; if (!c || this.phase === 'over') return; equip(e.p, c.w); this.events.push(['crate', i, 0], ['got', e.id, c.w]); c.w = 0; c.at = this.now + CRATE.back * 1000; }
   referee() {
     const t = this.now; if (this.phase === 'done') return; if (this.phase === 'over') { if (t >= this.until) { if (this.people) this.phase = 'done'; else this.start(this.map + 1); } return; } if (t >= this.until) this.finish(); }
   finish() {
@@ -127,7 +129,7 @@ export class Game {
   who() { return [...this.fighters.values()].map((e) => [e.id, e.name, e.team, e.color, e.max, e.bot ? 1 : 0]); }
   board() { return { phase: this.phase, until: this.until, teams: this.teams, best: this.best, rows: this.ranked().map((e) => [e.id, e.kills, e.deaths, e.score, e.assists]) }; }
   rows() { const t = this.now; return [...this.fighters.values()].map((e) => { const p = e.p; return [e.id, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw % (Math.PI * 2)), r2(p.pitch), Math.ceil(e.hp), p.guns[p.slot], (e.alive ? F.alive : 0) | (p.ground ? F.ground : 0) | (t - (e.shot ?? -1e9) < 180 ? F.fire : 0) | (p.load > 0 ? F.reload : 0) | (p.guard > 0 ? F.guard : 0) | (p.stun > 0 ? F.stun : 0) | (p.aim ? F.aim : 0) | (p.dash > 0 ? F.dash : 0) | (e.safe > t ? F.safe : 0) | (e.cmd?.b & B.wave ? F.wave : 0)]; }); }
-  hello(id) { return { t: 'hi', id, mode: this.mode.id, map: this.map, n: this.now, who: this.who(), board: this.board(), pads: this.pads.map((p) => (p.up ? 1 : 0)) }; }
+  hello(id) { return { t: 'hi', id, mode: this.mode.id, map: this.map, n: this.now, who: this.who(), board: this.board(), crates: this.crates.map((c) => c.w) }; }
   /** The news of this tick: the same body for everybody, plus each person's own exact state. */
   news() { const body = JSON.stringify({ n: this.now, e: this.rows(), v: this.events }).slice(1); this.events = []; return (id) => { const e = this.fighters.get(id); return `{"t":"s","me":${e ? JSON.stringify({ ...copy(e.p), back: e.alive ? 0 : e.back }) : 'null'},${body}`; }; }
 }

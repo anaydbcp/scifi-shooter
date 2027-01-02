@@ -8,7 +8,7 @@
 // The short ways are for jumpers: a jump lifts you 1.5 m, two lift you 2.9 and carry 7.5, and a ledge up to 1.5 m
 // above your feet can be climbed.
 import { SIZE } from './colliders.js';
-import { launch } from './config.js';
+import { launch, W } from './config.js';
 
 // Slabs: [half width, half depth], and the solid block that hangs below, if it has one
 const SLAB = {
@@ -61,7 +61,8 @@ const ROOFS = {
   ],
   // Only to look at: [model, x, z, height, quarter turns]
   signs: [['Sign_Corner_3', 6.8, -6.75, 3.1, 1], ['Sign_4', 4.3, 1.5, 2.3, 1], ['Antenna_1', 30, 6.3, 2], ['Antenna_1', 27.8, 21.6, 6.8], ['Antenna_2', 6, 29.4, -.4]],
-  pads: [['health', 15.4, 20.6, 1.6], ['health', -25, 20.4, .4], ['health', -2.6, 0, 4.6]],
+  // Crates with a gun in them: [what is in it when a match starts, x, z, height]
+  crates: [['shotgun', -2.6, 0, 4.6], ['smg', 9.6, 4.4, 0], ['shotgun', 22.4, 3.6, 2], ['smg', -25, 20.4, .4], ['shotgun', -3.4, 23.2, -1.6], ['smg', 15.4, 20.6, 1.6], ['pistol', 27.2, 20.3, 6.8]],
   // Launch pads: [x, z, height, where you land: x, z, height]
   lifts: [[5.4, 28.2, -1.6, 15.1, 18.4, 1.6], [28.4, 5, 2, 28.2, 17.6, 6.8], [-17.2, 25.4, .4, -3.4, 4.6, 4.6]],
 };
@@ -78,22 +79,22 @@ const SIGN = 1.16, WALL = [-1.617 * SIGN, 0, -.17, 1.617 * SIGN, 1.155 * SIGN, .
 export const RAIL = 2;   // the seventh number of a box that stops people who have not jumped, not bullets, and cannot be stood on. Two more say which way is in
 
 /** Everything there is: parts to draw { m, x, y, z, q, edge, k: size }, boxes that are solid [x0, y0, z0, x1, y1, z1, lets
- *  bullets through], pickups and launch pads. */
+ *  bullets through], crates with guns and launch pads. */
 export function furnish(map) {
-  const parts = [], boxes = [], pads = [], lifts = [], both = (list, f) => { for (const e of list) { f(e, 1); if (e.at(-1) !== 'once') f(e, -1); } };
+  const parts = [], boxes = [], crates = [], lifts = [], both = (list, f) => { for (const e of list) { f(e, 1); if (e.at(-1) !== 'once') f(e, -1); } };
   const put = (m, x, y, z, q = 0, o = {}) => { parts.push({ m, x, y, z, q, ...o }); return { x, y, z, q }; };
   both(map.slabs, ([kind, x, z, y, q = 0, part], s) => { const m = `Platform_${kind}`, [W, D, block] = SLAB[m], [pw, pd] = Array.isArray(part) ? part : [1, 1], w = W * pw, d = D * pd, at = put(m, x * s, y, z * s, s > 0 ? q : q + 2 & 3, { edge: y, k: WIDE, ...(pw * pd < 1 && { s: [WIDE * pw, WIDE, WIDE * pd] }) }), big = (b) => b.map((v) => v * WIDE); boxes.push(place(big([-w, -.5, -d, w, 0, d]), at)); if (block) boxes.push(place(big(block), at)); });
   both(map.props, ([m, x, z, y, q = 0], s) => {
     if (s < 0) q = q + 2 & 3; if (/^Wall/.test(m)) { const [ax, az] = turn(0, .15, q); for (const k of [1, -1]) put(m.replace('Wall', 'Sign'), x * s + ax * k, y + .569 * SIGN, z * s + az * k, k > 0 ? q : q + 2 & 3, { k: SIGN }); return boxes.push(place(WALL, { x: x * s, y, z: z * s, q })); }
     const low = m === 'AC_Stacked' ? 1.33 : 0, at = put(m, x * s, y + low, z * s, q); for (const b of SOLID[m] || [SIZE[m]]) boxes.push(place(b, at)); });
   both(map.signs, ([m, x, z, y, q = 0], s) => put(m, x * s, y, z * s, s > 0 ? q : q + 2 & 3));
-  both(map.pads, ([kind, x, z, y], s) => pads.push({ kind, x: x * s, y, z: z * s }));
+  both(map.crates, ([id, x, z, y], s) => { crates.push({ w: W[id], x: x * s, y, z: z * s }); put('Lootbox', x * s, y, z * s, 0, { k: .58 }); boxes.push([x * s - .44, y, z * s - .44, x * s + .44, y + .74, z * s + .44, 0]); });
   both(map.lifts, ([x, z, y, tx, tz, ty], s) => { put('Turret_Teleporter', x * s, y, z * s); lifts.push({ x: x * s, y: y + .26, z: z * s, r: 1, ...launch([x * s, y + .26, z * s], [tx * s, ty, tz * s]) }); boxes.push([x * s - 1.1, y, z * s - 1.1, x * s + 1.1, y + .26, z * s + 1.1, 0]); });
   let run = null; const draw = () => { if (run) { const { a, b, q } = run, d = Math.hypot(b.x - a.x, b.z - a.z) + (a.long + b.long) / 2, up = b.y - a.y, back = (b.x - a.x) * turn(1, 0, q)[0] + (b.z - a.z) * turn(1, 0, q)[1] < 0; put('Rail_Short', (a.x + b.x) / 2, (a.y + b.y) / 2 + .32, (a.z + b.z) / 2, q, { s: [Math.hypot(d, up) / 3.14, 1.1, .85], tilt: Math.atan2(back ? -up : up, d) }); } run = null; };
   // The rails of a flight of steps are drawn as one that slopes, but every step has its own box
   const list = rails(map, boxes), left = new Set(list); for (const r of list) { if (!left.delete(r)) continue; run = { a: r, b: r, q: r.q }; if (r.step) for (let on = true; on;) { on = false; for (const o of left) if (o.step && o.q === r.q && Math.abs(Math.abs(o.y - run.b.y) - .4) < .01 && Math.hypot(o.x - run.b.x, o.z - run.b.z) < 2.7 && Math.abs((o.x - run.b.x) * turn(0, 1, r.q)[0] + (o.z - run.b.z) * turn(0, 1, r.q)[1]) < .05 && (run.a === run.b || Math.sign(o.y - run.b.y) === Math.sign(run.b.y - run.a.y))) { run.b = o; left.delete(o); on = true; break; } } draw(); }
   for (const { x, z, y, q, long } of list) { const [ox, oz] = turn(0, 1, q); boxes.push([...place([-long / 2, 0, -.07, long / 2, 2.7, .07, RAIL], { x, y, z, q }), -ox, -oz]); }
-  return { parts, boxes, pads, lifts };
+  return { parts, boxes, crates, lifts };
 }
 /** Where a rail is needed: along every stretch of edge that you could walk off with nothing below you. */
 function rails(map, boxes) {

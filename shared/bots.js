@@ -1,6 +1,6 @@
 // What a computer-played fighter decides to press.
 import { WEAPONS, W, B, BODY, MOVE, KNIFE } from './config.js';
-import { gun, eye, canDash } from './fighter.js';
+import { gun, eye, canDash, handy } from './fighter.js';
 import { GO, LUNGE } from './world.js';
 
 export const SKILL = {
@@ -10,7 +10,9 @@ export const SKILL = {
 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // The distance each weapon likes to fight at, and where one takes over from the next
-const LIKES = { sniper: 26, pistol: 12, knife: 1.8 }, NEAR = 3.6, FAR = 23;
+const LIKES = { sniper: 26, pistol: 12, knife: 1.8, shotgun: 4.5, smg: 10 }, NEAR = 3.6, FAR = { pistol: 23, shotgun: 13, smg: 21 };
+// The places the three weapons are in
+const LONG = 0, SIDE = 1, BLADE = 2;
 
 export class Brain {
   constructor(skill = 'normal', rnd = Math.random) { this.rnd = rnd; this.s = SKILL[skill] || SKILL.normal; this.reset(); }
@@ -29,13 +31,14 @@ export class Brain {
     const foe = this.foe?.alive ? this.foe : null, g = gun(p); if (!foe) this.visible = false; if (this.visible) this.seen += dt;
     const dist = foe ? Math.hypot(foe.p.x - p.x, foe.p.z - p.z) : 99;
     // ---- which weapon: the knife only for somebody right here
-    if (this.swap <= 0) { this.swap = .8; const near = this.visible && Math.abs(foe.p.y - p.y) < .9 ? NEAR + (g.melee ? 2.5 : 0) : 0, far = FAR + (g.id === 'sniper' ? -3 : 0); let s = dist < near ? W.knife : dist < far ? W.pistol : W.sniper; if (this.visible && p.mags[s] === 0) s = [W.pistol, W.sniper].find((k) => p.mags[k] > 0) ?? s; if (s !== p.slot) cmd.w = s; }
+    if (this.swap <= 0) { this.swap = .8; const near = this.visible && Math.abs(foe.p.y - p.y) < .9 ? NEAR + (g.melee ? 2.5 : 0) : 0, side = p.guns[SIDE], far = FAR[WEAPONS[side].id] + (g.scope ? -3 : 0); let s = dist < near && side !== W.shotgun ? BLADE : dist < far ? SIDE : LONG; if (this.visible && p.mags[s] === 0) s = [SIDE, LONG].find((k) => p.mags[k] > 0) ?? s; if (s !== p.slot) cmd.w = s; }
     if (!this.visible && p.mags[p.slot] < g.mag * .5 && !p.load) cmd.b |= B.reload;
+    if (handy(p, game.crates) >= 0 && p.guns[SIDE] === W.pistol) cmd.b |= B.take;
     // ---- where to go. Nobody changes their mind in mid-air
     const like = LIKES[g.id];
     if (!this.leap && p.ground && (this.plan <= 0 || (this.path && !this.path.length))) {
       this.plan = .8 + R() * .5; let to = null;
-      if (e.hp < e.max * .45) to = this.pad(p, game, ['health'], 30);
+      if (!this.visible && p.guns[SIDE] === W.pistol) to = this.crate(p, game, 22);
       if (!to && foe && this.last && !(this.visible && dist < like * 1.15)) to = this.last;
       if (!to && !this.visible) { if (!this.goal || Math.hypot(this.goal[0] - p.x, this.goal[1] - p.z) < 2.5 || R() < .06) this.goal = w.open[(R() * w.open.length) | 0]; to = this.goal; }
       if (to && this.last && !this.visible && Math.hypot(this.last[0] - p.x, this.last[1] - p.z) < 2) this.last = null;
@@ -70,7 +73,8 @@ export class Brain {
     const off = Math.abs(wrap(yaw - cmd.yaw)) * Math.max(3, dist);
     if (g.melee) this.duel(p, e, game, cmd, foe, dist, off, dt);
     else if (foe && this.visible && this.seen > this.s.react && off < .9 && dist < 60) {
-      if (this.rest <= 0) { cmd.b |= B.fire; this.rest = g.rate + R() * .42; }
+      if (g.auto) { if (this.rest <= 0) { this.burst = .3 + R() * .5; this.rest = this.burst + .25 + R() * .5; } if (this.burst > 0) cmd.b |= B.fire; }
+      else if (this.rest <= 0 && !(g.pellets && dist > g.far)) { cmd.b |= B.fire; this.rest = g.rate + R() * .42; }
       if (g.scope && !this.leap) cmd.b |= B.aim;
     }
     // ---- not getting anywhere? Think again. And now and then a hop in a fight, where there is floor to land on
@@ -99,7 +103,8 @@ export class Brain {
   }
   /** Falling past everything: back to the nearest floor, with a dash if there is one left. */
   rescue(p, w, cmd) { const k = w.spot(p.x, p.z, p.y); if (k < 0) return [0, 0]; const o = w.node[k], d = Math.hypot(o.x - p.x, o.z - p.z); if (p.vy < 0 && o.y > p.y - 1.2) { if (p.more) cmd.b |= B.jump; else if (canDash(p) && d > 1.5) cmd.b |= B.dash; } return aim(p, o.x, o.z, d < 1); }
-  pad(p, game, kinds, far) { let best = null, d = far; game.pads.forEach((q) => { if (!q.up || !kinds.includes(q.kind)) return; const l = Math.hypot(q.x - p.x, q.z - p.z); if (l < d) { d = l; best = [q.x, q.z, q.y]; } }); return best; }
+/** The nearest crate with something better than a pistol in it. */
+  crate(p, game, far) { let best = null; for (const c of game.crates) { const l = Math.hypot(c.x - p.x, c.z - p.z) + Math.abs(c.y - p.y) * 2; if (c.w && c.w !== W.pistol && l < far) { far = l; best = [c.x, c.z, c.y]; } } return best; }
 }
 const STEPS = .05;
 /** Keys to press to get there; stop: slow down in time to arrive exactly. */

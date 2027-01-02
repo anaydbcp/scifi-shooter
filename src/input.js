@@ -1,7 +1,7 @@
 // Keyboard, mouse and touch, turned into "what is held right now".
 import { B } from '../shared/config.js';
 import { save } from './save.js';
-const KEYS = { Space: B.jump, ShiftLeft: B.dash, ShiftRight: B.dash, KeyR: B.reload, KeyH: B.wave };
+const KEYS = { Space: B.jump, ShiftLeft: B.dash, ShiftRight: B.dash, KeyR: B.reload, KeyH: B.wave, KeyE: B.take };
 export const input = { yaw: 0, pitch: 0, x: 0, z: 0, b: 0, tapped: 0, want: -1, board: false, locked: false, seek: false, lostAt: -1e9, touch: false, live: false, knife: false, scale: 1, on: {} };
 const down = new Set(), held = new Set(); let canvas, sx = 0, sz = 0, tb = 0;
 const typing = () => document.activeElement?.tagName === 'INPUT' && document.activeElement.type !== 'range';

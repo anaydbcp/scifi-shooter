@@ -84,7 +84,7 @@ S['land1'] = mix(L('rpg/footstep03', .9), L('metalwood/metal_slam_01', .7), size
 S['dash'] = mix(L('sfx100v2/sfx100v2_air_03', 1, rate=.9, to=1.7, lo=250, len=.3), L('digital/phaserUp4', .22, rate=1.4, hi=5200, len=.2), L('rpg/cloth1', .3, lo=200), size=.34)
 S['lift'] = mix(L('digital/phaserUp3', .8, rate=.9, to=1.3, hi=5000), L('sfx100v2/sfx100v2_air_03', .7, rate=.6, to=1.1), L('scifi/forceField_002', .4, len=.4), hall=.2, tail=.3, size=.7)
 S['fell'] = mix(L('sfx100v2/sfx100v2_air_02', 1, rate=.9, to=.4, len=.9, fade=.5), L('digital/phaserDown3', .35, rate=.6, hi=3000), hall=.3, tail=.5, size=1.1)
-S['health'] = mix(L('interface/confirmation_004', .7), L('scifi/forceField_002', .5), size=.6)
+S['take'] = mix(L('interface/confirmation_004', .7), L('scifi/forceField_002', .5), size=.6)
 # Menus and match events.
 S['click'] = mix(L('interface/toggle_001', .8), L('interface/select_007', .4)); S['hover'] = mix(L('interface/select_007', .7, rate=1.5), L('interface/tick_002', .3))
 S['open'] = mix(L('interface/maximize_008', .8), L('interface/open_001', .25, hi=6000)); S['close'] = mix(L('interface/minimize_008', .8), L('interface/close_001', .25, hi=6000))
@@ -98,6 +98,11 @@ for i, (a, r) in enumerate([('knifeSlice', 1.1), ('knifeSlice2', 1.1), ('knifeSl
 S['parry'] = mix(L('rpg/drawKnife2', 1, rate=1.35, lo=400), size=.26)
 for i, a in enumerate(['002', '004'], 1): S[f'clash{i}'] = mix(L(f'scifi/impactMetal_{a}', .7, rate=1.5), L('metalwood/metal_hit_05', .9, rate=1.5, lo=500), L('rpg/drawKnife3', .5, t=.02, rate=1.5, lo=900), hall=.3, tail=.35, size=.55)
 for i, a in enumerate(['hit_03', 'hit_04'], 1): S[f'cut{i}'] = mix(L(f'sfx100/{a}', 1, rate=1.2), L('rpg/knifeSlice', .6, lo=500), size=.26)
+# The guns out of crates. The SMG fires 12 times a second, so each shot is short, dry and light; the shotgun is two bangs and a cannon at once.
+for i, (a, b, c) in enumerate([('000', '000', '01'), ('001', '003', '02'), ('002', '001', '03'), ('003', '002', '01'), ('004', '004', '02')], 1): S[f'smg{i}'] = mix(L(f'scifi/laserSmall_{a}', .55, rate=1.25 + i * .02, lo=220, len=.12), L(f'bang/shot_{c}', .9, rate=1.18, lo=110, len=.14), L(f'scifi/laserRetro_{b}', .3, rate=1.5, lo=300, len=.1), hall=.1, tail=.12, size=.2)
+for i, (a, b, c) in enumerate([('04', '01', '01'), ('06', '02', '04'), ('09', '03', '05')], 1): S[f'shotgun{i}'] = mix(L(f'bang/bang_{a}', 1, lo=60, rate=.9), L(f'bang/shot_{b}', .7, t=.008, rate=.8, lo=70), L(f'bang/cannon_{c}', .55, rate=1.15), L('scifi/laserRetro_001', .3, rate=.8, to=.5, lo=120, len=.2), hall=.4, tail=.6, size=.8)
+S['pump'] = mix(L('loose/cock', 1), L('metalwood/metal_close_01', .35, t=.16, rate=1.2), size=.42)
+S['shell'] = mix(L('metalwood/metal_close_01', .8, rate=1.4), L('sfx100/switch_02', .6, t=.02), size=.2)
 os.makedirs(OUT, exist_ok=True)
 for f in glob.glob(f'{OUT}/*.m4a'): os.remove(f)
 for k, x in S.items(): save(k, level(x))

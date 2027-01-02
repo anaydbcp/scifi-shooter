@@ -4,7 +4,7 @@ import { launch } from '../shared/config.js';
 import { fresh, step } from '../shared/fighter.js';
 
 const slab = (x, y, z, w, d, thick = .55) => [x - w / 2, y - thick, z - d / 2, x + w / 2, y, z + d / 2, 0];
-export const world = (boxes, lifts = [], half = 32) => new World(0, { half }, { parts: [], pads: [], lifts, boxes });
+export const world = (boxes, lifts = [], half = 32) => new World(0, { half }, { parts: [], crates: [], lifts, boxes });
 export const plain = (...more) => world([slab(0, 0, 0, 60, 60), ...more]);
 /** Two floors with a gap this wide between them, the second one higher by up. Run towards +z from z = 0. */
 export const gap = (wide, up = 0) => world([slab(0, 0, -5, 6, 10), slab(0, up, wide + 5, 6, 10)]);

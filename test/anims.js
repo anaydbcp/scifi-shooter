@@ -2,13 +2,14 @@
 // window.clips() draws the raw clips, window.states() the finished fighter, both as contact sheets.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { kit, load } from '../src/kit.js';
 import { Actor } from '../src/actors.js';
 import { F } from '../shared/config.js';
 
 const gl = new THREE.WebGLRenderer({ antialias: true }); document.body.prepend(gl.domElement); gl.setSize(innerWidth, innerHeight); gl.setPixelRatio(1);
-const tags = document.querySelector('#tags'), body = await new GLTFLoader().loadAsync('/models/character.glb'); if ('body' in kit) await load(() => {}); else kit.body = body; let scene, cam, grid;
+const tags = document.querySelector('#tags'), body = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/models/character.glb'); if ('body' in kit) await load(() => {}); else kit.body = body; let scene, cam, grid;
 let crowd = null;
 function fresh(cols, rows, w = 1.9, h = 2.1) {
   crowd = null;

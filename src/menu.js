@@ -9,7 +9,7 @@ const SHOW = { scale: (v) => `${Math.round(v * 100)}%`, turn: (v) => v.toFixed(2
 const range = (k, label, min, max, step) => `<label class="row"><span>${label}</span><input type="range" data-s="${k}" min="${min}" max="${max}" step="${step}" value="${save[k]}"><output>${SHOW[k](save[k])}</output></label>`;
 const pick = (k, label, list) => `<div class="row"><span id="l-${k}">${label}</span><div class="seg" role="group" aria-labelledby="l-${k}">${list.map(([v, n]) => `<button data-set="${k}" data-v="${v}" aria-pressed="${String(save[k]) === v}">${n}</button>`).join('')}</div></div>`;
 const sets = () => `<div class="sets">${range('turn', 'Sensitivity', .1, 1.9, .05)}${pick('quality', 'Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']])}${range('scale', 'Render scale', .5, 1, .05)}${pick('shadows', 'Shadows', [['true', 'On'], ['false', 'Off']])}</div>`;
-const KEYS = [['Space', 'jump'], ['Shift', 'dash'], ['R', 'reload'], ['1 2 3', 'swap']].map(([k, n]) => `<span><kbd>${k}</kbd>${n}</span>`).join('');
+const KEYS = [['Space', 'jump'], ['Shift', 'dash'], ['R', 'reload'], ['E', 'take'], ['1 2 3', 'swap']].map(([k, n]) => `<span><kbd>${k}</kbd>${n}</span>`).join('');
 let hooks = {}, mode = 'ffa', page = 'play', friends = false, invite = '', typed = '', told = '', room = null, begun = -1e9;
 
 export function wire(h) {

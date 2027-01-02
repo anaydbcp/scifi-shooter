@@ -3,20 +3,22 @@ import { RANKS } from './combo.js';
 import { MOVE, WEAPONS, TEAMS, MODES, COLORS } from '../shared/config.js';
 export const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const set = (el, k, v) => { const c = el._c ??= {}; if (c[k] === v) return; c[k] = v; if (k === 'html') el.innerHTML = v; else if (k === 'text') el.textContent = v; else if (k === 'hidden') el.hidden = v; else el.style.setProperty(k, v); };
-const el = {}; for (const id of ['hud', 'hurt', 'from', 'cut', 'marker', 'target', 'style', 'pop', 'score', 'feed', 'news', 'life', 'slots', 'ammo', 'dead', 'board', 'end']) el[id] = document.getElementById(id);
+const el = {}; for (const id of ['hud', 'hurt', 'from', 'cut', 'take', 'marker', 'target', 'style', 'pop', 'score', 'feed', 'news', 'life', 'slots', 'ammo', 'dead', 'board', 'end']) el[id] = document.getElementById(id);
 /** Start an animation from its beginning. */
 const again = (d, k) => { d.classList.remove(k); void d.offsetWidth; d.classList.add(k); };
 const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
 
-// Side views of the three weapons, an arrow for a fall, and a ring for headshots
+// Side views of the weapons, an arrow for a fall, and a ring for headshots
 const SHAPES = {
   sniper: 'M1 9h10l2-1h15v1h19v2H29l-1 2h-5l1 5h-4l-2-5h-4l-4 3H1zM13 2h13v4h-3v2h-2V6h-3v2h-2V6h-3z',
   pistol: 'M10 4h27v6H25l-2 4h-4l-2 5H9l3-9h-2zM20 11l-.6 1.6h2.4l.8-1.6z',
+  shotgun: 'M3 4h13l2 1h17V3h3v2h7v4h-7v1H24l-1 1h-4l-3 7h-5l3-8H7L3 9zM23 11.5h12v3.5H24z',
+  smg: 'M2 4h9v3h4V4h22v2h5v3h-5v2h-3l1 8h-5l-1-8h-4l-2 6h-5l2-6h-5V9h-4l-3 4H2z',
   knife: 'M2 8h11v5H2zM14 5h3v11h-3zM18 7h20l8 2-7 4H18z',
   fall: 'M21 1h6v9h6l-9 9-9-9h6z',
   head: 'M24 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm0 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM22 8h4v4h-4z',
 };
-const icon = (id) => `<svg class="ic ${id}" viewBox="${{ sniper: '0 0 48 20', pistol: '8 2 30 18', knife: '0 1 48 19' }[id] ?? '14 0 20 20'}" aria-hidden="true"><path fill-rule="evenodd" d="${SHAPES[id] ?? SHAPES.fall}"/></svg>`;
+const icon = (id) => `<svg class="ic ${id}" viewBox="${{ sniper: '0 0 48 20', pistol: '8 2 30 18', shotgun: '2 1 44 18', smg: '0 1 44 19', knife: '0 1 48 19' }[id] ?? '14 0 20 20'}" aria-hidden="true"><path fill-rule="evenodd" d="${SHAPES[id] ?? SHAPES.fall}"/></svg>`;
 const name = (o) => `<b><i style="background:${o.color}"></i>${esc(o.name)}</b>`;
 
 export const hud = {
@@ -38,6 +40,8 @@ export const hud = {
     set(el.ammo, 'hidden', !!g.melee); set(el.ammo.querySelector('b'), 'text', String(left)); el.ammo.classList.toggle('low', !load && left <= g.mag * .2); el.ammo.classList.toggle('load', load);
     set(el.life.querySelector('s'), 'width', `${Math.round((p.spent ? 0 : 1 - p.dashWait / MOVE.dashWait) * 50) * 2}%`);
   },
+  /** What the crate in front of you holds: one of WEAPONS, or nothing. */
+  take(g) { const id = g?.id ?? ''; if (el.take.at === id) return; el.take.at = id; el.take.hidden = !g; if (g) el.take.innerHTML = `<kbd>E</kbd>${icon(g.id)}<b>${g.name}</b>`; },
   /** Yours on the left, then the best of the others. */
   score(mode, board, me, now, who) {
     if (!board) return; const part = (color, n, mine) => `<b class="${mine ? 'me' : ''}"><i style="background:${color}"></i>${n}</b>`, left = board.until ? Math.ceil((board.until - now) / 1000) : 99, time = `<time class="${board.phase !== 'over' && left <= 10 ? 'soon' : ''}">${board.phase === 'over' ? 'Final' : board.until ? clock(board.until - now) : ''}</time>`; let a, b;
@@ -99,6 +103,9 @@ function aim(o) {
   else if (o.id === 'knife') {
     // A dot to slash by, and a ring while you are stunned
     dot(4); if (load) ring(14, load, LIGHT);
+  } else if (o.id === 'shotgun') {
+    // A circle as wide as the shot spreads
+    const r = Math.max(20, Math.min(84, o.gap)); if (load) ring(20, load, LIGHT); else for (let i = 0; i < 4; i++) { const m = i * Math.PI / 2, v = .52; arc(r, m - v, m + v, 2, cool < 1 ? 'rgba(255, 255, 255, .5)' : ink); } dot(3);
   } else if (o.id !== 'sniper') {
     const len = Math.round((o.aim ? 5 : 9) * k), a = fit(2 * k, w), b = fit(2 * k, h), gx = gap + (w & 1) / 2, gy = gap + (h & 1) / 2;
     if (load) ring(20, load, LIGHT); else { bar(-gx - len, -b / 2, len, b); bar(gx, -b / 2, len, b); bar(-a / 2, gy, a, len); if (!o.aim) bar(-a / 2, -gy - len, a, len); } dot(2);

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as KIT from './kit.js';
 import { WEAPONS, COLORS, TEAMS, F, BODY } from '../shared/config.js';
-import { GUNS } from './guns.js';
+import { GUNS, pumped } from './guns.js';
 import { Grip } from './knife.js';
 const { kit } = KIT;
 
@@ -72,7 +72,7 @@ export class Actor {
     for (const k in GAITS) add(this.acts, k, R.low[GAITS[k][0]]).timeScale = 0; for (const k in LOW) add(this.acts, k, R.low[LOW[k]]); for (const k in HIGH) add(this.ups, k, R.high[HIGH[k]]); this.ups.reload.timeScale = this.acts.Leap.timeScale = this.acts.Land.timeScale = 0;
     for (const a of [this.ups.shoot, this.acts.Leap, this.acts.Land]) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } this.ups.hold.time = this.acts.Idle.time = Math.random() * 1.6;
     this.deaths = DEATHS.map((n) => { const a = this.mixer.clipAction(R.full[n]); a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; return a; }); this.jolts = R.jolt.map((c) => { const a = this.mixer.clipAction(c); a.setLoop(THREE.LoopOnce); return a; });
-    this.guns = WEAPONS.map((w) => { const g = GUNS[w.id], o = new THREE.Group(), m = KIT.model(g.model); if (g.clip) m.add(KIT.model(g.clip)); m.traverse((c) => { if (c.isMesh) { c.castShadow = c.userData.shade = true; c.layers.enable(KIT.SHADE); c.material = this.metal ??= crumble(c.material, this.fade, this.hot); } }); o.add(m); o.visible = false; this.root.add(o); return o; }); this.hold(this.weapon);
+    this.guns = WEAPONS.map((w) => { const g = GUNS[w.id], o = new THREE.Group(), m = KIT.weapon(g); o.pump = m.pump; m.traverse((c) => { if (c.isMesh) { c.castShadow = c.userData.shade = true; c.layers.enable(KIT.SHADE); c.material = this.metal ??= crumble(c.material, this.fade, this.hot); } }); o.add(m); o.visible = false; this.root.add(o); return o; }); this.hold(this.weapon);
   }
   dress(info) { this.info = info; this.scale = info.scale || 1; this.lean.scale.setScalar(this.scale); const main = info.teams ? TEAMS[info.team].color : COLORS[info.color] || COLORS[0]; if (main !== this.main) { this.main = main; this.skin?.dispose(); this.skin = crumble(paint(main), this.fade, this.hot); this.body.traverse((o) => { if (o.userData.shell) o.material = this.skin; }); } this.tag(true); }
   hold(w) { if (w !== this.weapon) { this.drawT = 0; this.fireT = 99; } this.weapon = w; this.guns.forEach((g, i) => { g.visible = i === w; }); }
@@ -127,14 +127,14 @@ export class Actor {
   }
   /** Everything the clips do not know: where this fighter looks, and what is in their hands. */
   pose(live, id, load) {
-    const s = this.s, b = this.b, S = R.stand, k = s.aim * live, look = this.pitch * k, yaw = T.yaw.setFromAxisAngle(Y, this.yaw), side = T.side.copy(X).applyQuaternion(yaw), rx = (a, q) => q.setFromAxisAngle(side, a), long = s.gun[0] * (1 - s.calm * .6), jolt = this.hitT < .32 ? ease(Math.min(1, this.hitT / .05)) * (1 - ease(this.hitT / .32)) : 0;
+    const s = this.s, b = this.b, S = R.stand, k = s.aim * live, look = this.pitch * k, yaw = T.yaw.setFromAxisAngle(Y, this.yaw), side = T.side.copy(X).applyQuaternion(yaw), rx = (a, q) => q.setFromAxisAngle(side, a), two = s.gun[0] + s.gun[3] + s.gun[4], long = (s.gun[0] + (s.gun[3] + s.gun[4]) * .8) * (1 - s.calm * .6), jolt = this.hitT < .32 ? ease(Math.min(1, this.hitT / .05)) * (1 - ease(this.hitT / .32)) : 0;
     // hips take part of a sideways step back, so the waist is not wrung out
     if (Math.abs(this.turn) > .01 && live > 0) { const t = this.turn * live; T.q.setFromAxisAngle(Y, -.45 * t); spin(b.pelvis, T.q); T.q.setFromAxisAngle(Y, .45 * t); for (const n of ['thigh_l', 'thigh_r']) { fresh(b[n]); spin(b[n], T.q); } fresh(b.spine_01); }
     // a dash throws the body forward along its path, legs trailing
     if (s.dash > 0 && live > 0) { const w = this.dashWay || 0; T.q.setFromAxisAngle(T.v.set(Math.cos(w), 0, -Math.sin(w)), s.dash * .62); spin(b.pelvis, T.q); for (const n of ['thigh_l', 'thigh_r', 'spine_01']) fresh(b[n]); }
     // chest: level with the look whatever the hips do; two-handed guns stand side-on
     const lean = (s.lean + s.dash * 24 * Math.cos(wrap((this.dashWay || 0) - this.yaw)) - jolt * (this.blow || 15)) * RAD * k, blade = -36 * long * (1 - s.reload * .35) * RAD + s.gun[2] * clamp((this.grip.p.x + .19) * 1.5, -.3, .75); if (live > 0) T.q.setFromAxisAngle(Y, -this.turn * live), spin(b.spine_01, T.q); way(b.spine_01, T.now); T.q.setFromAxisAngle(Y, blade + jolt * this.flinch); rx(lean - look * .35, T.want).multiply(T.q).multiply(yaw).multiply(S.spine_01); face(b.spine_01, T.now.slerp(T.want, k)); fresh(b.spine_02); fresh(b.spine_03); spin(b.spine_03, rx(-look * .25, T.q));
-    fresh(b.neck_01); const gaze = rx(-look, T.q).multiply(yaw); way(b.neck_01, T.now); T.want.copy(gaze).multiply(S.neck_01); face(b.neck_01, T.now.slerp(T.want, k * .6)); fresh(b.Head); way(b.Head, T.now); T.want.copy(gaze).multiply(T.tilt.setFromAxisAngle(Z, s.gun[0] * (.06 + s.ads * .16) * k)).multiply(s.gun[1] > .5 ? S.Head : S.level); face(b.Head, T.now.slerp(T.want, k * (1 - jolt * .6)));
+    fresh(b.neck_01); const gaze = rx(-look, T.q).multiply(yaw); way(b.neck_01, T.now); T.want.copy(gaze).multiply(S.neck_01); face(b.neck_01, T.now.slerp(T.want, k * .6)); fresh(b.Head); way(b.Head, T.now); T.want.copy(gaze).multiply(T.tilt.setFromAxisAngle(Z, two * (.06 + s.ads * .16) * k)).multiply(s.gun[1] > .5 ? S.Head : S.level); face(b.Head, T.now.slerp(T.want, k * (1 - jolt * .6)));
     for (const n of ['clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r']) fresh(b[n]);
     if (!this.alive) this.rest();
     if (live < .5) return this.drop();
@@ -147,11 +147,12 @@ export class Actor {
       T.v.set(.06, -.24, .27).applyQuaternion(aim).add(left); this.grab('l', T.v, T.hq.copy(aim).multiply(facing('ready', 'l', [-.55, .55, .6], [-.55, -.5, .3])), T.hint.set(.7, -.7, -.1).applyQuaternion(yaw), 1 - s.wave);
     } else if (id !== 'pistol') {
       // The gun goes where it should be and both arms follow it
-      const g = GUNS[id], back = .3, kick = t < back + .05 ? Math.sin(Math.min(1, t / (back / 6)) * Math.PI / 2) * (1 - ease(clamp((t - back / 6) / back, 0, 1))) : 0, bolt = t > .28 && t < 1.12 ? (t - .28) / .84 : s.reload > .5 && load > .76 ? (load - .76) / .24 : 0, work = bolt > 0 ? Math.sin(Math.min(1, bolt) * Math.PI) : 0, re = s.reload, port = Math.max(1 - s.aim, s.calm, s.wave) * (1 - re * .5), dip = 1 - draw;
-      const q = T.gq.copy(aim).multiply(T.q.setFromEuler(T.e.set(-kick * .075 - re * .3 + dip * .7, 0, re * -.45 - work * .1, 'YXZ'))), p = T.gp.set(.085 - re * .02, -.09 + s.ads * .1 - re * .09 - dip * .25, .2 - kick * .055).applyQuaternion(aim).add(shoulder);
+      const g = GUNS[id], sniper = id === 'sniper', soft = id === 'smg', back = soft ? .07 : .3, pump = id === 'shotgun' ? pumped(t, s.reload > .5 ? load : 0) * .1 : 0, kick = t < back + .05 ? Math.sin(Math.min(1, t / (back / 6)) * Math.PI / 2) * (1 - ease(clamp((t - back / 6) / back, 0, 1))) : 0, bolt = !sniper ? 0 : t > .28 && t < 1.12 ? (t - .28) / .84 : s.reload > .5 && load > .76 ? (load - .76) / .24 : 0, work = bolt > 0 ? Math.sin(Math.min(1, bolt) * Math.PI) : 0, re = s.reload, port = Math.max(1 - s.aim, s.calm, s.wave) * (1 - re * .5), dip = 1 - draw;
+      const q = T.gq.copy(aim).multiply(T.q.setFromEuler(T.e.set(-kick * (soft ? .02 : .075) - re * .3 + dip * .7, 0, re * -.45 - work * .1, 'YXZ'))), p = T.gp.set(.085 - re * .02, -.09 + s.ads * (sniper ? .1 : .05) - re * .09 - dip * .25, (sniper ? .2 : .26) - kick * (soft ? .018 : .055)).applyQuaternion(aim).add(shoulder);
+      if (gun.pump) gun.pump.position.z = -pump;
       if (port > 0) { way(b.spine_03, T.q).multiply(R.chest).slerp(yaw, .45); q.slerp(T.want.copy(T.q).multiply(PORT), port); p.lerp(T.v.set(-.13, -.2, .27).applyQuaternion(T.q).add(where(b.spine_03, T.u)), port); }
       gun.position.copy(p).sub(this.root.position); gun.quaternion.copy(q); T.hq.copy(q).multiply(R.fist); T.v.fromArray(path(BOLT, bolt)).applyQuaternion(q).add(p); this.grab('r', T.v, T.hq, T.hint.set(-.75, -.65, -.1).applyQuaternion(yaw), 1);
-      const swap = re > .02 ? path(SWAP, load) : ZERO, stage = re * swap[0], fore = T.v.fromArray(g.left), mag = T.u.set(.015, -.06 - swap[1], g.mag); fore.lerp(mag, clamp(stage, 0, 1)).applyQuaternion(q).add(p); if (stage > 1) fore.lerp(where(b.pelvis, T.u).add(T.hint.set(.24, .04, .1).applyQuaternion(yaw)), stage - 1);
+      const swap = re > .02 ? path(SWAP, load) : ZERO, stage = re * swap[0], fore = T.v.fromArray(g.left).setZ(g.left[2] - pump), mag = T.u.set(.015, -.06 - swap[1], g.mag); fore.lerp(mag, clamp(stage, 0, 1)).applyQuaternion(q).add(p); if (stage > 1) fore.lerp(where(b.pelvis, T.u).add(T.hint.set(.24, .04, .1).applyQuaternion(yaw)), stage - 1);
       T.hq.copy(q).multiply(facing('fore', 'l', [-.5, .28, .82], [-.35, .93, -.1])); this.grab('l', fore, T.hq, T.hint.set(.55, -.8, 0).applyQuaternion(yaw), 1 - s.wave);
     } else {
       // The clips hold it; the wrist makes sure it points exactly where they look

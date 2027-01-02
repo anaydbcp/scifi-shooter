@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../shared/game.js';
 import { World } from '../shared/world.js';
-import { fresh, copy, step, strike } from '../shared/fighter.js';
-import { B, MODES, BODY, TICK_MS, HP, WEAPONS, W, HEADSHOT } from '../shared/config.js';
+import { equip, fresh, copy, step, strike } from '../shared/fighter.js';
+import { B, MODES, BODY, TICK_MS, HP, WEAPONS, W, HEADSHOT, CRATE, REGEN } from '../shared/config.js';
 import { dice } from '../shared/fighter.js';
 
 const run = (g, seconds, each) => { for (let i = 0; i < seconds * 1000 / TICK_MS; i++) { g.tick(TICK_MS); const news = g.news(); each?.(JSON.parse(news(1)), i); } };
@@ -22,7 +22,7 @@ test('prediction: replaying commands gives exactly what the server has', () => {
   g.tick(TICK_MS); copy(JSON.parse(g.news()(e.id)).me, mine); let c = { x: 0, z: 1, yaw: 0, pitch: 0, b: 0 };
   for (let t = 0; t < 400; t++) {
     const list = []; for (let i = 0; i < 3; i++) { if (rnd() < .06) c = { x: (rnd() * 3 | 0) - 1, z: (rnd() * 3 | 0) - 1, yaw: rnd() * 6, pitch: rnd() - .5, b: rnd() * 256 | 0 }; const s = ++n; list.push([s, c.x, c.z, c.yaw, c.pitch, c.b, rnd() < .02 ? rnd() * 3 | 0 : -1]); }
-    for (const o of g.fighters.values()) o.safe = 1e12; if (e.p.y < -10) { e.p.y = mine.y = 12; } g.pads.forEach((p) => { p.up = false; p.at = 1e12; });
+    for (const o of g.fighters.values()) o.safe = 1e12; if (e.p.y < -10) { e.p.y = mine.y = 12; } g.crates.forEach((c) => { c.w = 0; c.at = 1e12; });
     g.input(e.id, JSON.parse(JSON.stringify(list)), g.now); for (const [s, x, z, yaw, pitch, b, k] of list) step(mine, { s, x, z, yaw, pitch, b, w: k }, w);
     const got = JSON.parse(JSON.stringify(copy(e.p))); assert.deepEqual(copy(mine), got, `tick ${t}`); g.tick(TICK_MS); g.events = [];
   }
@@ -71,21 +71,21 @@ test('knife: a parry stops the slash and leaves the attacker open', () => {
   const { a, b, go, log } = duel(1.8); go(B.fire, B.aim, 3); go(0, 0, 9); assert.equal(b.hp, HP); assert.ok(a.p.stun > 0); assert.ok(log.some((v) => v[0] === 'clash')); go(B.fire, B.fire, 3); go(0, 0, 9); assert.equal(a.hp, HP - 50, 'the answer lands'); assert.equal(b.hp, HP);
   const late = duel(1.8); late.go(0, B.aim, 3); late.go(0, 0, 24); late.go(B.fire, B.aim, 3); late.go(0, 0, 9); assert.equal(late.b.hp, HP - 50, 'no second parry so soon');
 });
-test('knife: holding the button is one slash and nothing leaves the hand', () => { const { a, b, go, log } = duel(1.8); go(B.fire, 0, 60); go(0, 0, 9); assert.equal(b.hp, HP - 50); assert.ok(!log.some((v) => !['swing', 'hurt', 'board', 'who', 'pad', 'got'].includes(v[0])), 'something else happened'); const far = duel(9); far.go(B.fire, 0, 40); far.go(0, 0, 40); assert.equal(far.b.hp, HP); });
-test('bots use all three weapons, and parry now and then', () => {
-  const g = new Game({ mode: 'ffa', rnd: dice(8, 8) }); g.balance(); const n = {}, by = {}; for (let k = 0; k < 4; k++) run(g, MODES.ffa.time, (m) => { for (const v of m.v) { n[v[0]] = (n[v[0]] || 0) + 1; if (v[0] === 'kill') by[v[3]] = (by[v[3]] || 0) + 1; } }); console.log(n, by); for (const w of [0, 1, 2]) assert.ok(by[w] > 5, `weapon ${w}: ${by[w]} kills`); for (const k of ['swing', 'clash']) assert.ok(n[k] > 0, `never a ${k}`);
+test('knife: holding the button is one slash and nothing leaves the hand', () => { const { a, b, go, log } = duel(1.8); go(B.fire, 0, 60); go(0, 0, 9); assert.equal(b.hp, HP - 50); assert.ok(!log.some((v) => !['swing', 'hurt', 'board', 'who', 'crate', 'got'].includes(v[0])), 'something else happened'); const far = duel(9); far.go(B.fire, 0, 40); far.go(0, 0, 40); assert.equal(far.b.hp, HP); });
+test('bots use all five weapons, and parry now and then', () => {
+  const g = new Game({ mode: 'ffa', rnd: dice(8, 8) }); g.balance(); const n = {}, by = {}; for (let k = 0; k < 4; k++) run(g, MODES.ffa.time, (m) => { for (const v of m.v) { n[v[0]] = (n[v[0]] || 0) + 1; if (v[0] === 'kill') by[v[3]] = (by[v[3]] || 0) + 1; } }); console.log(n, by); for (const w of [0, 1, 2, 3, 4]) assert.ok(by[w] > 5, `weapon ${w}: ${by[w]} kills`); for (const k of ['swing', 'clash']) assert.ok(n[k] > 0, `never a ${k}`);
 });
 test('a stunned fighter cannot shoot', () => {
   const { a, go, log } = duel(9); a.p.slot = 1; a.p.stun = .5; const shots = () => log.filter((v) => v[0] === 'f').length; go(B.fire, 0, 9); assert.equal(shots(), 0); go(0, 0, 30); go(B.fire, 0, 3); assert.equal(shots(), 1);
 });
 test('knife: prediction matches the server', () => {
-  const g = new Game({ mode: 'ffa', rnd: dice(9, 1) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const e = g.join({}), w = new World(g.map), mine = copy(e.p); const rnd = dice(6, 2); let n = 0, c = [0, 0, 0, 0, 0];
+  const g = new Game({ mode: 'ffa', rnd: dice(9, 1) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const e = g.join({}), w = new World(g.map), mine = copy(e.p); g.crates.forEach((c) => { c.w = 0; c.at = 1e12; }); const rnd = dice(6, 2); let n = 0, c = [0, 0, 0, 0, 0];
   for (let t = 0; t < 400; t++) { const list = []; for (let i = 0; i < 3; i++) { if (rnd() < .08) c = [(rnd() * 3 | 0) - 1, (rnd() * 3 | 0) - 1, rnd() * 6, rnd() - .5, rnd() * 256 | 0]; list.push([++n, ...c, rnd() < .01 ? rnd() * 3 | 0 : rnd() < .03 ? 2 : -1]); } if (e.p.y < -10) { e.p.y = mine.y = 12; } g.input(e.id, list, g.now); for (const [s, x, z, yaw, pitch, b, k] of list) step(mine, { s, x, z, yaw, pitch, b, w: k }, w); assert.deepEqual(copy(mine), copy(e.p), `tick ${t}`); g.tick(TICK_MS); }
 });
 
 test('the real map: every launch pad works from anywhere on it, and every roof can be reached', () => {
   const w = new World(0).nav(); for (const l of w.lifts) for (let a = 0; a < 6.2; a += .5) { const p = Object.assign(fresh(), { x: l.x + Math.cos(a) * l.r * .97, z: l.z + Math.sin(a) * l.r * .97, y: l.y }); let n = 0; do step(p, { s: ++n, x: 0, z: 0, yaw: 0, pitch: 0, b: 0, w: -1 }, w); while (!p.ground && n < 300); assert.ok(p.ground && p.y > l.y - 2.5 && Math.hypot(p.x - l.x, p.z - l.z) > 7, `pad ${l.x.toFixed(1)} ${l.z.toFixed(1)} from ${a}: ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}`); }
-  for (const q of w.pads) { const k = w.spot(q.x, q.z, q.y), o = w.node[k]; assert.ok(Math.hypot(o.x - q.x, o.z - q.z) < 1 && Math.abs(o.y - q.y) < .5); } for (const s of w.map.slabs) assert.ok(w.open.some((o) => Math.hypot(o[0] - s[1], o[1] - s[2]) < 3 && Math.abs(o[2] - s[3]) < .1) || /x1/.test(s[0]), `nowhere to stand on ${s}`);
+  for (const q of w.crates) { const k = w.spot(q.x, q.z, q.y), o = w.node[k]; assert.ok(Math.hypot(o.x - q.x, o.z - q.z) < CRATE.reach - .5 && Math.abs(o.y - q.y) < .5); } for (const s of w.map.slabs) assert.ok(w.open.some((o) => Math.hypot(o[0] - s[1], o[1] - s[2]) < 3 && Math.abs(o[2] - s[3]) < .1) || /x1/.test(s[0]), `nowhere to stand on ${s}`);
 });
 
 test('assists: enough harm before somebody else finishes it, unless it healed or they only fell', () => {
@@ -113,4 +113,25 @@ test('the real map: a jump goes over every rail, out and back in, and climbs a r
     const c = put(-.7, b[1] - 1, { ground: false, more: 0 }); go(c, 50, 1, yaw + Math.PI); if (far(c) > .3 && c.y > b[1] - .5) up++;
   }
   assert.ok(out > 60, `${out}`); assert.equal(back, out, 'kept out'); assert.equal(up, out, 'cannot climb');
+});
+
+/** Two people a little apart on the plaza, looking at each other, and nobody else. */
+const range = (far, gun) => { const g = new Game({ mode: 'ffa', rnd: dice(3, 5) }); g.mode = { ...g.mode, fill: 0 }; g.fighters.clear(); const [a, b] = ['a', 'b'].map((name) => g.join({ name })), [s, t] = lane(g.world, far), log = []; for (const [e, at] of [[a, s], [b, t]]) { Object.assign(e.p, { x: at[0], z: at[1], y: 0 }); e.safe = 0; } const yaw = Math.atan2(t[0] - s[0], t[1] - s[1]), pitch = -Math.atan2(.5, far); if (gun) { equip(a.p, W[gun]); a.p.cool = 0; } let n = 0; const go = (buttons, k) => { for (let i = 0; i < k; i++) { g.input(a.id, [[++n, 0, 0, yaw, pitch, buttons, -1]], g.now); if (n % 3 === 0) { b.heard = g.now; g.tick(TICK_MS); log.push(...JSON.parse(g.news()(a.id)).v); } } }; return { g, a, b, go, log }; };
+test('crates: E takes the gun in front of you in place of the second weapon, and another comes later', () => {
+  const { g, a, go, log } = range(6), c = g.crates.find((o) => o.w === W.shotgun), old = a.p.guns.slice(); assert.deepEqual(old, [W.sniper, W.pistol, W.knife]); go(B.take, 3); assert.deepEqual(a.p.guns, old, 'nothing in reach');
+  Object.assign(a.p, { x: c.x + 1.3, z: c.z, y: c.y, slot: 0 }); a.p.mags[0] = 2; go(0, 3); assert.deepEqual(a.p.guns, old, 'only when asked'); go(B.take, 3);
+  assert.deepEqual(a.p.guns, [W.sniper, W.shotgun, W.knife]); assert.equal(a.p.slot, 1); assert.deepEqual(a.p.mags, [2, WEAPONS[W.shotgun].mag, 1]); assert.equal(c.w, 0); assert.ok(log.some((v) => v[0] === 'got' && v[2] === W.shotgun)); assert.equal(g.hello(a.id).crates[g.crates.indexOf(c)], 0);
+  go(0, CRATE.back * 60 + 9); assert.ok(CRATE.guns.includes(WEAPONS[c.w].id)); c.w = W.pistol; go(B.take, 3); assert.equal(a.p.guns[1], W.pistol, 'the pistol can be found again'); c.w = W.pistol; go(B.take, 3); assert.equal(c.w, W.pistol, 'no use taking what you have');
+  c.w = W.smg; go(B.take, 3); assert.equal(a.p.guns[1], W.smg); g.kill(a, null, 1); g.spawn(a); assert.deepEqual(a.p.guns, old, 'a new life starts with the pistol');
+});
+test('shotgun: nine pellets are one blow, deadly close and weak far off', () => {
+  const harm = (far) => { const { b, go, log } = range(far, 'shotgun'); b.hp = b.max = 1000; go(B.fire, 3); go(0, 3); const f = log.filter((v) => v[0] === 'f'); assert.equal(f.length, 1); assert.equal(f[0].length, 3 + 9); assert.ok(log.filter((v) => v[0] === 'hurt').length <= 1); return 1000 - b.hp; };
+  const [near, mid, off] = [harm(2), harm(8), harm(17)]; console.log('shotgun at 2, 8 and 17 m:', near, mid, off); assert.ok(near >= 140); assert.ok(mid < near && mid > 30); assert.ok(off < 50);
+});
+test('SMG: holding the button keeps firing, and kills in under a second up close', () => {
+  const { b, go, log } = range(6, 'smg'); let n = 0; while (b.alive && n < 200) { go(B.fire, 3); n += 3; } assert.ok(!b.alive); assert.ok(n / 60 > .5 && n / 60 < 1.2, `${n / 60}`); assert.ok(log.filter((v) => v[0] === 'f').length >= 9);
+  const one = range(6); one.a.p.slot = 1; one.a.p.cool = 0; one.go(B.fire, 60); assert.equal(one.log.filter((v) => v[0] === 'f').length, 1, 'the pistol wants a click for each');
+});
+test('health comes back by itself, after a pause', () => {
+  const { a, b, g, go } = range(9); g.hurt(a, 100, b, W.pistol); go(0, (REGEN.wait - .3) * 60); assert.equal(a.hp, HP - 100); go(0, 120); assert.ok(a.hp > HP - 75 && a.hp < HP); go(0, 300); assert.equal(a.hp, HP);
 });
