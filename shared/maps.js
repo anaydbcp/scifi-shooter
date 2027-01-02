@@ -62,7 +62,7 @@ const ROOFS = {
   // Only to look at: [model, x, z, height, quarter turns]
   signs: [['Sign_Corner_3', 6.8, -6.75, 3.1, 1], ['Sign_4', 4.3, 1.5, 2.3, 1], ['Antenna_1', 30, 6.3, 2], ['Antenna_1', 27.8, 21.6, 6.8], ['Antenna_2', 6, 29.4, -.4]],
   // Crates with a gun in them: [what is in it when a match starts, x, z, height]
-  crates: [['shotgun', -2.6, 0, 4.6], ['smg', 9.6, 4.4, 0], ['shotgun', 22.4, 3.6, 2], ['smg', -25, 20.4, .4], ['shotgun', -3.4, 23.2, -1.6], ['smg', 15.4, 20.6, 1.6], ['pistol', 27.2, 20.3, 6.8]],
+  crates: [['shotgun', -2.6, 0, 4.6], ['smg', -25, 20.4, .4], ['pistol', 27.2, 20.3, 6.8]],
   // Launch pads: [x, z, height, where you land: x, z, height]
   lifts: [[5.4, 28.2, -1.6, 15.1, 18.4, 1.6], [28.4, 5, 2, 28.2, 17.6, 6.8], [-17.2, 25.4, .4, -3.4, 4.6, 4.6]],
 };

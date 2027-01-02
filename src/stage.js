@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { kit, join, weapon, painted, SHADE } from './kit.js';
 import { GUNS } from './guns.js';
-import { WEAPONS } from '../shared/config.js';
+import { WEAPONS, W } from '../shared/config.js';
+import { offer } from '../shared/fighter.js';
 import { World } from '../shared/world.js';
 
 const PICK = new THREE.Ray(), V = new THREE.Vector3(), U = new THREE.Vector3(), AT = new THREE.Vector3(), CELL = 2, CHUNK = 20, SIDE = new THREE.Vector3(0, 0, 1), SUN = new THREE.Vector3(-26, 46, 20), HAZE = '#07080c', worlds = [];
@@ -35,7 +36,7 @@ export class Stage {
       const g = new THREE.Group(), glow = (geo, o) => { const m = own(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, ...o }))); g.add(m); return m; }; g.position.set(c.x, c.y, c.z); G.add(g);
       const ring = glow(new THREE.RingGeometry(.74, .82, 40), { blending: THREE.NormalBlending }), shaft = glow(new THREE.CylinderGeometry(.2, .3, 3.2, 24, 1, true), { map: fade() }); ring.rotation.x = -Math.PI / 2; ring.position.y = .03; shaft.position.y = .74 + 1.6;
       const items = {}; for (const id of Object.keys(GUNS)) if (GUNS[id].tint) { const o = items[id] = new THREE.Group(), m = weapon(GUNS[id]), box = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()); m.position.copy(box).negate(); o.add(m); o.scale.setScalar(id === 'pistol' ? 2 : 1.5); o.visible = false; g.add(o); } return { ...c, g, ring, shaft, items, born: 9 };
-    }); this.crates.forEach((c, i) => this.crate(i, c.w));
+    }); this.side = W.pistol; this.crates.forEach((c, i) => this.crate(i, c.w));
     return world;
   }
   /** What is drawn where a shot ends: solid boxes stand in for round things, so a hole has to look for the real surface. from: just before the wall, u: which way. */
@@ -45,7 +46,9 @@ export class Stage {
     return n && { p: from.map((v, i) => v + u[i] * best), n: new THREE.Triangle(n.a, n.b, n.c).getNormal(AT).toArray() };
   }
 /** w: the gun in crate i from now on, or 0. */
-  crate(i, w) { const c = this.crates[i]; if (!c) return; if (w && !c.w) c.born = 0; c.w = w; const id = w ? WEAPONS[w].id : ''; for (const k in c.items) c.items[k].visible = k === id; c.shaft.visible = !!w; c.ring.material.color.set(w ? GUNS[id].tint : '#55606f'); c.ring.material.opacity = w ? .95 : .16; if (w) c.shaft.material.color.set(GUNS[id].tint); }
+  crate(i, w) { const c = this.crates[i]; if (!c) return; c.real = w; w = offer(w, this.side, i); if (w && w !== c.w) c.born = 0; c.w = w; const id = w ? WEAPONS[w].id : ''; for (const k in c.items) c.items[k].visible = k === id; c.shaft.visible = !!w; c.ring.material.color.set(w ? GUNS[id].tint : '#55606f'); c.ring.material.opacity = w ? .95 : .16; if (w) c.shaft.material.color.set(GUNS[id].tint); }
+  /** Your second weapon: crates show you something else instead of it. */
+  holds(side) { if (side === this.side) return; this.side = side; this.crates.forEach((c, i) => this.crate(i, c.real)); }
   update(dt, near) { this.t += dt; for (const c of this.crates) { if (!c.w) continue; c.born += dt; const o = c.items[WEAPONS[c.w].id], k = Math.min(1, c.born / .35); o.rotation.y += dt * 1.8; o.position.y = 1.2 + Math.sin(this.t * 2.4 + c.x) * .06 - (1 - k) * .6; c.shaft.material.opacity = (.07 + Math.min(1, Math.hypot(c.x - near.x, c.z - near.z) / 16) * .45) * k; }   // faint when you stand in front of it
      this.lifts.forEach((l, k) => l.forEach((r, i) => { const u = (this.t * 1.1 + i / 3) % 1; r.position.y = this.world.lifts[k].y + .32 + u * 1.9; r.material.opacity = Math.sin(u * Math.PI) * .8; r.scale.setScalar(1 - u * .3); })); this.dome.position.set(near.x, 0, near.z); }
   clear() { if (!this.group) return; this.scene.remove(this.group); this.group.traverse((m) => { if (m.userData.own) m.geometry.dispose(); if (m.userData.paint) m.material.dispose(); }); this.group = null; }

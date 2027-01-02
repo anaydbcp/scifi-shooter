@@ -1,6 +1,6 @@
 // One fighter moving and shooting for one command. The browser runs this to predict, the server runs it to decide,
 // so it may only depend on the fighter, the command and the world.
-import { STEP, BODY, MOVE, READY, WEAPONS, KNIFE, CRATE, B } from './config.js';
+import { STEP, BODY, MOVE, READY, WEAPONS, W, KNIFE, CRATE, B } from './config.js';
 
 // dash: seconds of it left. dashWait: seconds until the next. spent: used since the feet last touched the floor.
 // edge: seconds left in which a jump still counts after walking off. hop, want: a jump or a click waiting for its moment.
@@ -16,8 +16,10 @@ export const copy = (from, to = {}) => { for (const k of KEEP) to[k] = Array.isA
 export const gun = (p) => WEAPONS[p.guns[p.slot]];
 /** A gun out of a crate: it takes the second place, full, and you hold it at once. */
 export function equip(p, w) { p.guns[1] = w; p.mags[1] = WEAPONS[w].mag; p.slot = 1; p.load = p.blow = p.guard = p.bloom = p.want = 0; p.cool = READY.draw; }
-/** The crate in reach with something in it that you do not have, or -1. crates: [{ x, y, z, w }], w: the gun in it, 0 for none. */
-export function handy(p, crates) { let best = -1, near = CRATE.reach; crates.forEach((c, i) => { const d = Math.hypot(c.x - p.x, c.z - p.z); if (c.w && c.w !== p.guns[1] && d < near && Math.abs(c.y - p.y) < 1.4) { near = d; best = i; } }); return best; }
+/** What crate i, with gun w in it, has for somebody whose second weapon is `side`: never the one they have already, but another in its place. */
+export const offer = (w, side, i) => (w !== side ? w : w === W.shotgun ? W.smg : w === W.smg ? W.shotgun : w === W.pistol ? [W.shotgun, W.smg][i % 2] : w);
+/** The crate in reach with something in it, or -1. crates: [{ x, y, z, w }], w: the gun in it, 0 for none. */
+export function handy(p, crates) { let best = -1, near = CRATE.reach; crates.forEach((c, i) => { const d = Math.hypot(c.x - p.x, c.z - p.z); if (c.w && d < near && Math.abs(c.y - p.y) < 1.4) { near = d; best = i; } }); return best; }
 export const canDash = (p) => p.dashWait <= 0 && !p.spent;
 
 /** Small repeatable random numbers, so a shot scatters the same on both sides. */

@@ -2,7 +2,7 @@
 import { STEP, WEAPONS, W, KNIFE, B, F, MODES, HEADSHOT, HIGHEST_REWIND, OVER_TIME, SAFE_TIME, REGEN, CRATE, HP, ASSIST, BOT_NAMES, COLORS } from './config.js';
 import { MAPS } from './maps.js';
 import { World } from './world.js';
-import { fresh, copy, step, equip, handy, eye, stray, strike, cut, dice, facing } from './fighter.js';
+import { fresh, copy, step, equip, handy, offer, eye, stray, strike, cut, dice, facing } from './fighter.js';
 import { Brain } from './bots.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -118,7 +118,7 @@ export class Game {
     if (this.fresh || t - (this.told || 0) > 5000) { this.told = t; this.fresh = false; this.events.push(['board', this.board()]); } if (this.roster) { this.roster = false; this.events.push(['who', this.who()]); }
   }
   /** Somebody asks for what is in the crate in front of them. */
-  take(e) { const i = handy(e.p, this.crates), c = this.crates[i]; if (!c || this.phase === 'over') return; equip(e.p, c.w); this.events.push(['crate', i, 0], ['got', e.id, c.w]); c.w = 0; c.at = this.now + CRATE.back * 1000; }
+  take(e) { const i = handy(e.p, this.crates), c = this.crates[i]; if (!c || this.phase === 'over') return; const w = offer(c.w, e.p.guns[1], i); equip(e.p, w); this.events.push(['crate', i, 0], ['got', e.id, w]); c.w = 0; c.at = this.now + CRATE.back * 1000; }
   referee() {
     const t = this.now; if (this.phase === 'done') return; if (this.phase === 'over') { if (t >= this.until) { if (this.people) this.phase = 'done'; else this.start(this.map + 1); } return; } if (t >= this.until) this.finish(); }
   finish() {

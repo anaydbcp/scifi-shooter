@@ -1,5 +1,5 @@
 // Numbers both sides agree on. Change anything here that alters the simulation and bump VERSION.
-export const VERSION = 13;
+export const VERSION = 14;
 export const STEP = 1 / 60;          // one command covers this much time
 export const TICK_MS = 50;           // server tick
 export const INTERP_MS = 110;        // how far in the past other fighters are drawn
@@ -55,5 +55,5 @@ export const OVER_TIME = 16, SAFE_TIME = 2;
 // Health comes back by itself: wait seconds after the last hit, rate a second
 export const REGEN = { wait: 4, rate: 20 };
 // Crates: how close you have to be, and how many seconds until the next gun is in one. What can be in them, as often as it is listed
-export const CRATE = { reach: 2, back: 15, guns: ['shotgun', 'shotgun', 'smg', 'smg', 'pistol'] };
+export const CRATE = { reach: 2, back: 25, guns: ['shotgun', 'shotgun', 'smg', 'smg', 'pistol'] };
 export const BOT_NAMES = ['Biscuit', 'Gravel', 'Pickles', 'Sarge', 'Noodle', 'Torque', 'Mango', 'Dozer', 'Waffles', 'Crouton', 'Bramble', 'Spanner', 'Turnip', 'Gasket', 'Pepper', 'Moose'];

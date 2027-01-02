@@ -190,7 +190,7 @@ function playing(dt, ms) {
   // ---- what is flat on the screen
   const over = S.phase === 'over', left = S.board?.until ? Math.ceil((S.board.until - S.now) / 1000) : 99; if (!over && left <= 10 && left > 0 && left !== S.tick) sound.warn(); S.tick = left; sound.low(S.alive && !over && S.hp > 0 && S.hp < S.max * .35);
   if (p) { const px = Math.tan(spread(p)) / Math.tan(cam.fov * Math.PI / 360) * innerHeight / 2, d = facing(input.yaw, input.pitch); if (S.alive) { if (g.melee) aimed.who = within(eye(p), d); else aimed(eye(p), d); } hud.aim({ id: g.id, gap: px + Math.max(0, hands.k.x) * (g.melee ? 0 : 9), scope, aim: !!p.aim, hide: !S.alive || over || S.paused, target: S.alive && !!aimed.who, cool: 1 - p.cool / g.rate, load: p.load > 0 ? 1 - p.load / g.reload : p.stun > 0 ? 1 - p.stun / KNIFE.stun : 0 }); hud.life(S.hp, S.max); hud.arms(p); } hud.turn();
-  const box = p && S.alive && !over ? handy(p, stage.crates) : -1; hud.take(box < 0 ? null : WEAPONS[stage.crates[box].w]); $('#touch [data-b=take]').hidden = box < 0;
+  if (p) stage.holds(p.guns[1]); const box = p && S.alive && !over ? handy(p, stage.crates) : -1; hud.take(box < 0 ? null : WEAPONS[stage.crates[box].w]); $('#touch [data-b=take]').hidden = box < 0;
   if (!still && !over) combo.update(dt); const top = combo.rank, lines = combo.id || 0; if (top > (S.top || 0)) sound.rank(top); else if (lines !== S.lines) sound.tick(top); S.top = top; S.lines = lines; hud.style(combo);
   hud.score(S.mode, S.board, S.me, S.now, S.who); hud.dead(!S.alive && !over && !!p, S.killer, S.back - S.now, S.fell ? 'SPLAT' : 'DELETED'); hud.board(end ? end.done : input.board || over, { mode: S.mode, board: S.board, who: S.who, me: S.me, now: S.now, code: S.code, best: combo.best });
 }
