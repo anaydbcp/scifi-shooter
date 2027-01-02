@@ -122,7 +122,7 @@ test('crates: E takes the gun in front of you in place of the second weapon, and
   Object.assign(a.p, { x: c.x + 1.3, z: c.z, y: c.y, slot: 0 }); a.p.mags[0] = 2; go(0, 3); assert.deepEqual(a.p.guns, old, 'only when asked'); go(B.take, 3);
   assert.deepEqual(a.p.guns, [W.sniper, W.shotgun, W.knife]); assert.equal(a.p.slot, 1); assert.deepEqual(a.p.mags, [2, WEAPONS[W.shotgun].mag, 1]); assert.equal(c.w, 0); assert.ok(log.some((v) => v[0] === 'got' && v[2] === W.shotgun)); assert.equal(g.hello(a.id).crates[g.crates.indexOf(c)], 0);
   go(0, CRATE.back * 60 + 9); assert.ok(CRATE.guns.includes(WEAPONS[c.w].id)); c.w = W.pistol; go(B.take, 3); assert.equal(a.p.guns[1], W.pistol, 'the pistol can be found again'); c.w = W.pistol; go(B.take, 3); assert.equal(c.w, W.pistol, 'no use taking what you have');
-  c.w = W.smg; go(B.take, 3); assert.equal(a.p.guns[1], W.smg); g.kill(a, null, 1); g.spawn(a); assert.deepEqual(a.p.guns, old, 'a new life starts with the pistol');
+  c.w = W.smg; go(B.take, 3); assert.equal(a.p.guns[1], W.smg); g.kill(a, null, 1); g.spawn(a); assert.deepEqual(a.p.guns, [W.sniper, W.smg, W.knife], 'kept after dying'); assert.equal(a.p.mags[1], WEAPONS[W.smg].mag); g.start(0); assert.equal(a.p.guns[1], W.smg, 'and in the next match'); assert.equal(g.join({}).p.guns[1], W.pistol, 'somebody new has the pistol');
 });
 test('shotgun: nine pellets are one blow, deadly close and weak far off', () => {
   const harm = (far) => { const { b, go, log } = range(far, 'shotgun'); b.hp = b.max = 1000; go(B.fire, 3); go(0, 3); const f = log.filter((v) => v[0] === 'f'); assert.equal(f.length, 1); assert.equal(f[0].length, 3 + 9); assert.ok(log.filter((v) => v[0] === 'hurt').length <= 1); return 1000 - b.hp; };

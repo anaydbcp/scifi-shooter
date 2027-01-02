@@ -1,5 +1,5 @@
 // Numbers both sides agree on. Change anything here that alters the simulation and bump VERSION.
-export const VERSION = 12;
+export const VERSION = 13;
 export const STEP = 1 / 60;          // one command covers this much time
 export const TICK_MS = 50;           // server tick
 export const INTERP_MS = 110;        // how far in the past other fighters are drawn
